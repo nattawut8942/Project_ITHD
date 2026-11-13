@@ -81,7 +81,9 @@ public class TicketController : ControllerBase
     [HttpGet("tickets")]
     [Authorize]
     public Task<IActionResult> GetTickets([FromQuery] DateTime? startDate = null, [FromQuery] DateTime? endDate = null, [FromQuery] string? search = null)
-        => GetTicketsInternal(startDate, endDate, search, includeStockItems: true);
+        => GetTicketsInternal(startDate, endDate, search, includeStockItems: true,
+            viewerEmpCode: User.IsItStaff() ? null : User.GetEmpCode(),
+            viewerCostCenter: User.IsItStaff() ? null : User.GetCostCenter());
 
     // GET /api/tv/tickets  (public, for the TV Monitor board) - always just the current
     // default window; the board only ever needs to know about active tickets anyway.
@@ -89,7 +91,23 @@ public class TicketController : ControllerBase
     [AllowAnonymous]
     public Task<IActionResult> GetTicketsForTv() => GetTicketsInternal(null, null, null, includeStockItems: false);
 
-    private async Task<IActionResult> GetTicketsInternal(DateTime? startDate, DateTime? endDate, string? search, bool includeStockItems)
+    /// <summary>
+    /// ผู้แจ้ง ผู้รับผิดชอบ ผู้ช่วย หรือคนในแผนกเดียวกัน (cost center) จึงจะเห็นเคสได้ (ใช้กับผู้ที่ไม่ใช่ IT)
+    /// </summary>
+    private static async Task<bool> IsVisibleToEmployeeAsync(SqlConnection conn, int ticketId, string empCode, string costCenter)
+    {
+        var count = await conn.ExecuteScalarAsync<int>(@"
+            SELECT COUNT(1) FROM dbo.ithd_tickets t
+            WHERE t.id = @ticketId AND (
+                t.empCode_created = @empCode
+                OR t.empCode_assigned = @empCode
+                OR EXISTS (SELECT 1 FROM dbo.ithd_ticket_assignees a WHERE a.ticket_id = t.id AND a.empCode = @empCode)
+                OR t.cost_center = @costCenter)",
+            new { ticketId, empCode = (empCode ?? "").Trim(), costCenter = string.IsNullOrWhiteSpace(costCenter) ? null : costCenter.Trim() });
+        return count > 0;
+    }
+
+    private async Task<IActionResult> GetTicketsInternal(DateTime? startDate, DateTime? endDate, string? search, bool includeStockItems, string? viewerEmpCode = null, string? viewerCostCenter = null)
     {
         try
         {
@@ -121,6 +139,18 @@ public class TicketController : ControllerBase
                     OR (t.created_at >= @effectiveStart AND t.created_at <= @effectiveEnd)
                 )";
 
+            // Non-IT users only see tickets they created, are assigned to, or help on.
+            if (!string.IsNullOrWhiteSpace(viewerEmpCode))
+            {
+                sql += @"
+                    AND (
+                        t.empCode_created = @viewerEmpCode
+                        OR t.empCode_assigned = @viewerEmpCode
+                        OR EXISTS (SELECT 1 FROM dbo.ithd_ticket_assignees a WHERE a.ticket_id = t.id AND a.empCode = @viewerEmpCode)
+                        OR t.cost_center = @viewerCostCenter
+                    )";
+            }
+
             if (!string.IsNullOrWhiteSpace(search))
             {
                 sql += @"
@@ -138,6 +168,8 @@ public class TicketController : ControllerBase
             {
                 effectiveStart,
                 effectiveEnd,
+                viewerEmpCode = string.IsNullOrWhiteSpace(viewerEmpCode) ? null : viewerEmpCode.Trim(),
+                viewerCostCenter = string.IsNullOrWhiteSpace(viewerCostCenter) ? null : viewerCostCenter.Trim(),
                 searchPattern = string.IsNullOrWhiteSpace(search) ? null : $"%{search.Trim()}%"
             });
 
@@ -290,6 +322,9 @@ public class TicketController : ControllerBase
         {
             using var conn = await _db.GetOpenConnectionAsync();
 
+            if (!User.IsItStaff() && !await IsVisibleToEmployeeAsync(conn, ticketId, User.GetEmpCode(), User.GetCostCenter()))
+                return StatusCode(403, ApiResponse.Fail("ไม่มีสิทธิ์ดูเคสนี้"));
+
             var ticket = await conn.QueryFirstOrDefaultAsync(@"
                 SELECT
                     t.*,
@@ -350,6 +385,9 @@ public class TicketController : ControllerBase
         try
         {
             using var conn = await _db.GetOpenConnectionAsync();
+            if (!User.IsItStaff() && !await IsVisibleToEmployeeAsync(conn, ticketId, User.GetEmpCode(), User.GetCostCenter()))
+                return StatusCode(403, ApiResponse.Fail("ไม่มีสิทธิ์ดูประวัติของเคสนี้"));
+
             var data = await conn.QueryAsync(
                 "SELECT * FROM dbo.ithd_ticket_history WHERE ticket_id = @ticketId ORDER BY created_at ASC",
                 new { ticketId });
@@ -510,7 +548,7 @@ public class TicketController : ControllerBase
             var historyNow = GetBangkokNow();
             await conn.ExecuteAsync(@"
                 INSERT INTO dbo.ithd_ticket_history (ticket_id, action_type, actor_empCode, actor_name, details, created_at)
-                VALUES (@ticketId, 'Created', @empCode, @userName, 'เปิดเคสโดยผู้แจ้ง', @createdAt)",
+                VALUES (@ticketId, 'Created', @empCode, @userName, N'เปิดเคสโดยผู้แจ้ง', @createdAt)",
                 new { ticketId, empCode, userName, createdAt = historyNow });
 
             var ticket = await conn.QueryFirstAsync("SELECT * FROM dbo.ithd_tickets WHERE id = @ticketId", new { ticketId });
@@ -610,6 +648,16 @@ public class TicketController : ControllerBase
                 if (missingSafety.Count > 0)
                     return BadRequest(ApiResponse.Fail(
                         $"กรุณาตรวจสอบความปลอดภัยให้ครบก่อนปิดเคส (ยังไม่ได้ยืนยัน: {string.Join(", ", missingSafety)})"));
+
+                // ── Optional closing photos: max 3, and only files this API uploaded to uploads/tickets ──
+                var closingImages = (body.ClosingImages ?? new List<string>())
+                    .Where(u => !string.IsNullOrWhiteSpace(u))
+                    .Select(u => u.Trim())
+                    .ToList();
+                if (closingImages.Count > 3)
+                    return BadRequest(ApiResponse.Fail("แนบรูปตอนปิดเคสได้ไม่เกิน 3 รูป"));
+                if (closingImages.Any(u => !u.StartsWith("/uploads/tickets/", StringComparison.Ordinal) || u.Contains("..")))
+                    return BadRequest(ApiResponse.Fail("ไฟล์รูปไม่ถูกต้อง กรุณาอัปโหลดใหม่"));
 
                 // ── Withdraw any attached stock items BEFORE closing the ticket ──────
                 if (body.StockItems is { Count: > 0 })
@@ -742,6 +790,13 @@ public class TicketController : ControllerBase
                 updateFields.Add("safety_cable_ok = @safetyCableOk");
                 updateFields.Add("safety_area_ok = @safetyAreaOk");
                 updateFields.Add("safety_checked_at = @safetyCheckedAt");
+
+                // Closing photos (optional) - already validated above (max 3, uploads/tickets only); NULL when none
+                var closingImagesJson = body.ClosingImages is { Count: > 0 }
+                    ? System.Text.Json.JsonSerializer.Serialize(body.ClosingImages.Where(u => !string.IsNullOrWhiteSpace(u)).Select(u => u.Trim()).ToList())
+                    : null;
+                parameters.Add("closingImages", closingImagesJson);
+                updateFields.Add("closing_images = @closingImages");
                 if (ticketAcceptedAt == null)
                 {
                     parameters.Add("acceptedAt2", GetBangkokNow());

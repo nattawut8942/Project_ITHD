@@ -5,7 +5,7 @@ import { format } from 'date-fns';
 import * as signalR from '@microsoft/signalr';
 import Sidebar from '../components/Sidebar';
 import {
-  Search, Filter, Plus, Clock, CheckCircle,
+  Upload, Search, Filter, Plus, Clock, CheckCircle,
   AlertCircle, X, MessageSquare, Monitor, FileText,
   User, LayoutDashboard, Settings, MapPin, LoaderCircle, Loader,
   Paperclip, Wrench, Laptop, Briefcase, Calendar, Info,
@@ -14,6 +14,12 @@ import {
 } from 'lucide-react';
 import { getDeviceTypeColor, getColorGradient, getRequestTypeIcon, formatDateShort, formatThaiDateTime, getStatusStyle, getStatusLabel as displayStatusLabel } from '../utils/styleHelpers';
 import StatusBadge from '../components/StatusBadge';
+import Sparkline from '../components/Sparkline';
+import { SkeletonRows } from '../components/Skeleton';
+import { spotlightProps } from '../utils/effects';
+import { dailyCounts } from '../utils/trends';
+import { playChime, isSoundOn, setSoundOn } from '../utils/notify';
+import { Volume2, VolumeX } from 'lucide-react';
 import OpenTicketModal from '../components/OpenTicketModal';
 import TicketDetailModal from '../components/TicketDetailModal';
 import ConfirmModal from '../components/ConfirmModal';
@@ -42,7 +48,9 @@ export default function ITServiceDesk() {
   const { user, logout } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
-  const currentView = new URLSearchParams(location.search).get('view') || 'all';
+  const isStaffRole = ['admin', 'it_staff'].includes(user?.role);
+  // ผู้ที่ไม่ใช่ IT เห็นเฉพาะเคสของตัวเอง (ทั้งหน้าเว็บและ API)
+  const currentView = isStaffRole ? (new URLSearchParams(location.search).get('view') || 'all') : 'mine';
 
   const [requests, setRequests] = useState([]);
   const [isModalOpen, setIsModalOpen] = useState(false);
@@ -83,6 +91,46 @@ export default function ITServiceDesk() {
   // Safety checklist - ต้องติ๊กครบทั้ง 3 ข้อก่อนปิดเคส
   const [safetyChecks, setSafetyChecks] = useState({ plug: false, cable: false, area: false });
   const allSafetyChecked = safetyChecks.plug && safetyChecks.cable && safetyChecks.area;
+
+  // Optional photos attached when closing a ticket (max 3, images only, 5MB each)
+  const CLOSING_MAX_PHOTOS = 3;
+  const CLOSING_MAX_BYTES = 5 * 1024 * 1024;
+  const [closingFiles, setClosingFiles] = useState([]);
+  const [closingDragActive, setClosingDragActive] = useState(false);
+  const [closingMessage, setClosingMessage] = useState('');
+  const closingPreviews = useMemo(() => closingFiles.map(f => URL.createObjectURL(f)), [closingFiles]);
+  useEffect(() => () => closingPreviews.forEach(u => URL.revokeObjectURL(u)), [closingPreviews]);
+
+  const addClosingFiles = (fileList) => {
+    const incoming = Array.from(fileList || []);
+    const images = incoming.filter(f => f.type?.startsWith('image/'));
+    const notImage = incoming.length - images.length;
+    const sized = images.filter(f => f.size <= CLOSING_MAX_BYTES);
+    const tooBig = images.length - sized.length;
+    const room = Math.max(CLOSING_MAX_PHOTOS - closingFiles.length, 0);
+    const accepted = sized.slice(0, room).map((f, i) =>
+      f.name ? f : new File([f], `pasted-${Date.now()}-${i}.png`, { type: f.type })
+    );
+    const overflow = sized.length - accepted.length;
+    if (accepted.length) setClosingFiles(prev => [...prev, ...accepted]);
+    const messages = [];
+    if (notImage) messages.push(`ไม่รองรับไฟล์ ${notImage} รายการ`);
+    if (tooBig) messages.push(`ไฟล์เกิน 5MB จำนวน ${tooBig} รายการ`);
+    if (overflow > 0) messages.push(`แนบได้สูงสุด ${CLOSING_MAX_PHOTOS} รูป`);
+    setClosingMessage(messages.join(' · '));
+  };
+
+  // Paste an image anywhere on the close dialog (text paste still works normally)
+  const handleClosingPaste = (e) => {
+    const files = Array.from(e.clipboardData?.items || [])
+      .filter(item => item.kind === 'file')
+      .map(item => item.getAsFile())
+      .filter(Boolean);
+    if (files.length) {
+      e.preventDefault();
+      addClosingFiles(files);
+    }
+  };
   const [holdReason, setHoldReason] = useState('');
   const [expectedAt, setExpectedAt] = useState('');
 
@@ -260,6 +308,33 @@ export default function ITServiceDesk() {
     setNotification({ message, type });
     setTimeout(() => setNotification(null), 3000);
   };
+
+  // แจ้งเตือนสด: เคสใหม่ (สำหรับ IT) และเคสที่มอบหมายให้ตัวเอง
+  const seenRequestsRef = useRef(null);
+  const [soundOn, setSoundOnState] = useState(isSoundOn);
+  useEffect(() => {
+    if (isLoading) return;
+    const prev = seenRequestsRef.current;
+    const current = new Map(requests.map(r => [r.id, r]));
+    seenRequestsRef.current = current;
+    if (!prev) return; // รอบแรกหลังโหลดเสร็จ ไม่แจ้งเตือนเคสที่มีอยู่แล้ว
+
+    let message = null;
+    requests.forEach(r => {
+      const before = prev.get(r.id);
+      if (!before && isStaffRole && r.status === 'Open' && !message) {
+        message = `มีเคสใหม่ ${r.req_id}: ${r.project_name || ''}`;
+      }
+      if (before && before.empCode_assigned !== user?.empcode && r.empCode_assigned === user?.empcode && !message) {
+        message = `มีคนมอบหมายเคส ${r.req_id} ให้คุณ`;
+      }
+    });
+    if (message) {
+      showNotification(message, 'info');
+      playChime();
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [requests, isLoading]);
 
   const openConfirm = ({ title, message, confirmLabel = 'Confirm', onConfirm }) => {
     setPendingAction({ title, message, confirmLabel, onConfirm });
@@ -455,6 +530,27 @@ export default function ITServiceDesk() {
       return;
     }
 
+    // Optional closing photos: upload first, then send the URLs with the close request
+    let closingImageUrls = [];
+    if (commentMode === 'close' && closingFiles.length > 0) {
+      try {
+        const photoForm = new FormData();
+        closingFiles.forEach(f => photoForm.append('files', f));
+        const uploadRes = await fetch(`${API_BASE}/upload/ticket-attachment`, {
+          method: 'POST',
+          headers: { Authorization: `Bearer ${localStorage.getItem('authToken')}` },
+          body: photoForm,
+        });
+        const uploadData = await uploadRes.json();
+        if (!uploadRes.ok || !uploadData.success) throw new Error('upload failed');
+        closingImageUrls = uploadData.files.map(f => f.url);
+      } catch (err) {
+        console.error('Closing photo upload failed:', err);
+        showNotification('อัปโหลดรูปไม่สำเร็จ กรุณาลองใหม่', 'error');
+        return;
+      }
+    }
+
     // ✅ ท่าไม้ตาย: ส่งไปทั้ง camelCase และ snake_case ดักไว้ทุกทาง!
     const updatePayload = commentMode === 'reject' ? { status: 'Rejected', comment: commentText }
       : commentMode === 'close' ? {
@@ -472,7 +568,8 @@ export default function ITServiceDesk() {
         safetyCableOk: safetyChecks.cable,
         safety_cable_ok: safetyChecks.cable,
         safetyAreaOk: safetyChecks.area,
-        safety_area_ok: safetyChecks.area
+        safety_area_ok: safetyChecks.area,
+        closing_images: closingImageUrls
       }
       : commentMode === 'hold' ? { 
         status: 'On Hold', 
@@ -488,6 +585,7 @@ export default function ITServiceDesk() {
       showNotification(commentMode === 'close' ? 'ปิดเคสสำเร็จ' : commentMode === 'reject' ? 'Ticket rejected' : 'Comment added', 'success');
       setCommentModalOpen(false); setCommentText(''); setRootCause(''); setSolution(''); setHoldReason(''); setExpectedAt('');
       setSafetyChecks({ plug: false, cable: false, area: false });
+      setClosingFiles([]); setClosingMessage('');
       setSelectedStockItems([]); closeStockPicker();
 
       setCommentMode('comment'); setSelectedTicket(null); fetchRequests();
@@ -706,6 +804,15 @@ export default function ITServiceDesk() {
     }
   };
 
+  const getPriorityStripe = (priority) => {
+    switch (priority) {
+      case 'Critical': return 'bg-rose-600';
+      case 'High': return 'bg-orange-500';
+      case 'Medium': return 'bg-amber-500';
+      default: return 'bg-slate-400';
+    }
+  };
+
   const getPriorityBorder = (priority) => {
     switch (priority) {
       case 'Critical': return 'border-l-red-600';
@@ -769,7 +876,7 @@ export default function ITServiceDesk() {
 
               {/* Tab Toggles - pill group */}
               <div className="flex rounded-full border border-line bg-paper p-1 gap-1">
-                <button onClick={() => navigate('/?view=all')} className={`px-4 py-1.5 rounded-full text-xs font-semibold whitespace-nowrap transition-all ${currentView === 'all' ? 'bg-ink text-white shadow-soft' : 'text-ink-soft hover:bg-surface'}`}>All Tickets</button>
+                {isStaffRole && <button onClick={() => navigate('/?view=all')} className={`px-4 py-1.5 rounded-full text-xs font-semibold whitespace-nowrap transition-all ${currentView === 'all' ? 'bg-ink text-white shadow-soft' : 'text-ink-soft hover:bg-surface'}`}>All Tickets</button>}
                 <button onClick={() => navigate('/?view=mine')} className={`px-4 py-1.5 rounded-full text-xs font-semibold whitespace-nowrap transition-all ${currentView === 'mine' ? 'bg-ink text-white shadow-soft' : 'text-ink-soft hover:bg-surface'}`}>My Tickets</button>
                 {isITStaff && (
                   <button onClick={() => navigate('/?view=incharge')} className={`px-4 py-1.5 rounded-full text-xs font-semibold whitespace-nowrap transition-all ${currentView === 'incharge' ? 'bg-ink text-white shadow-soft' : 'text-ink-soft hover:bg-surface'}`}>In Charge</button>
@@ -804,6 +911,18 @@ export default function ITServiceDesk() {
                   className="w-full pl-9 pr-3 py-2 bg-paper border border-line rounded-full text-sm text-ink-soft placeholder:text-muted focus:outline-none focus:border-ink focus:bg-surface focus:ring-4 focus:ring-ink/10 transition-all"
                 />
               </div>
+
+              {/* Notification sound toggle */}
+              <button
+                type="button"
+                onClick={() => { const next = !soundOn; setSoundOn(next); setSoundOnState(next); }}
+                aria-pressed={soundOn}
+                aria-label={soundOn ? 'ปิดเสียงแจ้งเตือน' : 'เปิดเสียงแจ้งเตือน'}
+                title={soundOn ? 'เสียงแจ้งเตือนเปิดอยู่' : 'เสียงแจ้งเตือนปิดอยู่'}
+                className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-line bg-surface text-ink-soft transition-colors hover:text-ink"
+              >
+                {soundOn ? <Volume2 className="h-4 w-4" /> : <VolumeX className="h-4 w-4" />}
+              </button>
 
               {/* Primary Action Button */}
               <button onClick={() => setIsModalOpen(true)} className="lift flex items-center justify-center gap-2 bg-ink hover:bg-ink-soft text-white px-5 py-2 rounded-full text-sm font-semibold shadow-soft transition-colors shrink-0 active:scale-95">
@@ -849,13 +968,17 @@ export default function ITServiceDesk() {
                   type="button"
                   onClick={() => setFilterStatus(prev => prev === s.filterVal ? '' : s.filterVal)}
                   aria-pressed={filterStatus === s.filterVal}
-                  className={`group chip-wiggle lift flex min-h-[120px] flex-col justify-between rounded-lg border bg-surface p-5 text-left
+                  {...spotlightProps}
+                  className={`spotlight group chip-wiggle lift flex min-h-[120px] flex-col justify-between rounded-lg border bg-surface p-5 text-left
                     ${filterStatus === s.filterVal ? 'border-ink ring-2 ring-ink/10 shadow-lift' : 'border-line shadow-soft'}`}
                 >
                   <span className={`chip-icon flex h-9 w-9 items-center justify-center rounded-lg ${s.chip}`}>
                     <s.Icon className="h-4 w-4" />
                   </span>
-                  <p className="mt-4 font-display text-4xl font-bold leading-none text-ink tabular-nums">{isLoading ? '—' : s.value}</p>
+                  <div className="mt-4 flex items-end justify-between gap-2">
+                    <p className="font-display text-4xl font-bold leading-none text-ink tabular-nums">{isLoading ? "—" : s.value}</p>
+                    {!isLoading && <Sparkline values={dailyCounts(requests, r => matchesCurrentView(r) && (!s.filterVal || r.status === s.filterVal))} stroke="#3b82f6" />}
+                  </div>
                   <div className="mt-2 min-w-0">
                     <p className="truncate text-sm font-semibold text-ink-soft">{s.label}</p>
                     <p className="truncate text-xs text-muted">{s.desc}</p>
@@ -984,10 +1107,7 @@ export default function ITServiceDesk() {
 
             {/* Loading & Empty States Management */}
             {isLoading ? (
-              <div className="bg-surface border border-line rounded-lg shadow-soft p-16 text-center flex flex-col items-center gap-3 text-muted">
-                <LoaderCircle className="w-8 h-8 animate-spin text-blue-500" />
-                <span className="text-sm font-medium">กำลังโหลดรายการ...</span>
-              </div>
+              <SkeletonRows rows={5} />
             ) : filteredRequests.length === 0 ? (
               <div className="dash-rise bg-surface border border-line rounded-lg shadow-soft p-16 text-center flex flex-col items-center justify-center gap-3">
                 <div className="w-16 h-16 bg-paper rounded-lg flex items-center justify-center mb-2">
@@ -1006,8 +1126,9 @@ export default function ITServiceDesk() {
                     <div
                       key={req.id}
                       onClick={() => fetchTicketDetails(req.id)}
-                      className="lift bg-surface rounded-lg border border-line p-4 shadow-soft hover:border-ink-soft cursor-pointer flex flex-col group"
+                      className="lift relative overflow-hidden bg-surface rounded-lg border border-line p-4 shadow-soft hover:border-ink-soft cursor-pointer flex flex-col group"
                     >
+                      <span aria-hidden="true" className={`absolute inset-x-0 top-0 h-1 ${getPriorityStripe(req.priority)}`} />
                       <div className="flex justify-between items-start mb-3">
                         <span className={`px-2 py-0.5 rounded-lg text-[10px] font-bold border ${getPriorityStyle(req.priority)}`}>
                           {req.priority}
@@ -1273,7 +1394,7 @@ export default function ITServiceDesk() {
       {commentModalOpen && selectedTicket && (
         <div className="fixed inset-0 z-[80] flex items-center justify-center p-4">
           <div className="absolute inset-0 bg-slate-900/40 backdrop-blur-sm transition-opacity" onClick={() => setCommentModalOpen(false)}></div>
-          <div className={`bg-surface rounded-lg w-full ${commentMode === 'close' ? 'max-w-2xl' : 'max-w-lg max-h-[90vh]'} shadow-2xl z-[90] p-6 sm:p-8 border border-line animate-in zoom-in-95 overflow-visible flex flex-col`}>
+          <div onPaste={commentMode === 'close' ? handleClosingPaste : undefined} className={`bg-surface rounded-lg w-full ${commentMode === 'close' ? 'max-w-2xl' : 'max-w-lg max-h-[90vh]'} shadow-2xl z-[90] p-6 sm:p-8 border border-line animate-in zoom-in-95 overflow-visible flex flex-col`}>
             <div className="flex justify-between items-center mb-6">
               <div className="flex items-center gap-3">
                 {commentMode === 'close' && (
@@ -1352,6 +1473,59 @@ export default function ITServiceDesk() {
                         </div>
                       </label>
                     ))}
+                  </div>
+                </div>
+
+                {/* Optional closing photos (ไม่บังคับ สูงสุด 3 รูป) */}
+                <div>
+                  <p className="mb-1.5 text-xs font-bold text-ink-soft">
+                    รูปหลังแก้ไข <span className="font-normal text-muted">(ไม่บังคับ สูงสุด {CLOSING_MAX_PHOTOS} รูป)</span>
+                  </p>
+                  <div
+                    onDragOver={(e) => e.preventDefault()}
+                    onDragEnter={(e) => { e.preventDefault(); setClosingDragActive(true); }}
+                    onDragLeave={() => setClosingDragActive(false)}
+                    onDrop={(e) => {
+                      e.preventDefault();
+                      setClosingDragActive(false);
+                      addClosingFiles(e.dataTransfer.files);
+                    }}
+                    className={`rounded-lg border-2 border-dashed p-4 text-center transition-colors ${closingDragActive ? 'border-ink bg-ink/5' : 'border-line bg-paper'}`}
+                  >
+                    <input
+                      id="closing-photo-input" type="file" accept="image/*" multiple className="sr-only"
+                      onChange={(e) => { addClosingFiles(e.target.files); e.target.value = ''; }}
+                    />
+                    <p className="text-xs font-semibold text-ink">ลากรูปมาวางที่นี่ หรือ</p>
+                    <button
+                      type="button"
+                      disabled={closingFiles.length >= CLOSING_MAX_PHOTOS}
+                      onClick={() => document.getElementById('closing-photo-input').click()}
+                      className="mt-2 inline-flex min-h-[40px] items-center gap-1.5 rounded-lg border border-line bg-surface px-4 py-2 text-xs font-bold text-ink transition-colors hover:bg-paper disabled:cursor-not-allowed disabled:opacity-40"
+                    >
+                      <Upload className="w-3.5 h-3.5" /> เลือกรูป
+                    </button>
+                    <p className="mt-2 text-[11px] text-muted">JPG, PNG, GIF ไม่เกิน 5MB ต่อรูป · วาง (Ctrl+V) ได้ด้วย</p>
+                    {closingMessage && (
+                      <p role="alert" className="mt-2 text-xs font-semibold text-rose-700">{closingMessage}</p>
+                    )}
+                    {closingFiles.length > 0 && (
+                      <ul className="mt-3 grid grid-cols-3 gap-2">
+                        {closingFiles.map((f, i) => (
+                          <li key={`${f.name}-${f.size}-${i}`} className="relative">
+                            <img src={closingPreviews[i]} alt={f.name} className="h-20 w-full rounded-lg border border-line object-cover" />
+                            <button
+                              type="button"
+                              aria-label={`ลบรูป ${f.name}`}
+                              onClick={() => setClosingFiles(prev => prev.filter((_, j) => j !== i))}
+                              className="absolute right-1 top-1 rounded-full border border-line bg-surface/90 p-1 text-ink-soft hover:text-rose-600"
+                            >
+                              <X className="w-3 h-3" />
+                            </button>
+                          </li>
+                        ))}
+                      </ul>
+                    )}
                   </div>
                 </div>
 

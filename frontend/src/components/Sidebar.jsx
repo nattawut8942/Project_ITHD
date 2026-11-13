@@ -1,5 +1,6 @@
 import React from 'react';
 import EmployeeAvatar from './EmployeeAvatar';
+import ThemeToggle from './ThemeToggle';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { Computer, LogOut, LayoutDashboard, Ticket, User, BarChart2, Database, ChevronRight, Monitor, X, ShieldCheck, History } from 'lucide-react';
 import logodaikin from '../../public/icon-daikin (Custom).png';
@@ -7,7 +8,7 @@ import logodaikin from '../../public/icon-daikin (Custom).png';
 export default function Sidebar({ user, isITStaff, logout, mobileOpen, setMobileOpen }) {
   const navigate = useNavigate();
   const location = useLocation();
-  const currentView = new URLSearchParams(location.search).get('view') || 'all';
+  const currentView = new URLSearchParams(location.search).get('view') || (isITStaff ? 'all' : 'mine');
 
   const isActive = (path, view = null) => {
     if (view) return location.pathname === path && currentView === view;
@@ -81,6 +82,8 @@ export default function Sidebar({ user, isITStaff, logout, mobileOpen, setMobile
             </span>
           </div>
 
+          <ThemeToggle className="h-9 w-9 shrink-0" />
+
           {/* Mobile Close Button */}
           {mobileOpen && (
             <button 
@@ -108,11 +111,13 @@ export default function Sidebar({ user, isITStaff, logout, mobileOpen, setMobile
                 {user?.email || 'no-email@company.com'}
               </p>
               <span className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-semibold border ${
-                isITStaff
-                  ? 'bg-ink text-white border-ink'
-                  : 'bg-teal/10 text-teal border-teal/25'
+                user?.role === 'admin'
+                  ? 'bg-violet-600 text-white border-violet-600'
+                  : isITStaff
+                    ? 'bg-ink text-white border-ink'
+                    : 'bg-teal/10 text-teal border-teal/25'
               }`}>
-                {isITStaff ? 'IT STAFF' : 'USER'}
+                {user?.role === 'admin' ? 'IT ADMIN' : isITStaff ? 'IT STAFF' : 'USER'}
               </span>
             </div>
           </div>
@@ -156,12 +161,14 @@ export default function Sidebar({ user, isITStaff, logout, mobileOpen, setMobile
                 active={isActive('/dashboard')}
                 onClick={() => handleMenuClick('/dashboard')}
               />
-              <MenuButton
-                label="All Tickets"
-                icon={Ticket}
-                active={isActive('/') && currentView === 'all'}
-                onClick={() => handleMenuClick('/?view=all')}
-              />
+              {isITStaff && (
+                <MenuButton
+                  label="All Tickets"
+                  icon={Ticket}
+                  active={isActive('/') && currentView === 'all'}
+                  onClick={() => handleMenuClick('/?view=all')}
+                />
+              )}
               <MenuButton
                 label="My Tickets"
                 icon={User}

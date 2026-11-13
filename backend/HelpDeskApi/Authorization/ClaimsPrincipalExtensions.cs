@@ -29,10 +29,14 @@ public static class ClaimsPrincipalExtensions
     public static string GetSect(this ClaimsPrincipal user) =>
         user.FindFirst("sect")?.Value ?? "";
 
+    // JWT "role" is mapped to ClaimTypes.Role by the JWT handler, so check both names
+    public static string? GetRoleValue(this ClaimsPrincipal user) =>
+        user.FindFirst("role")?.Value ?? user.FindFirst(System.Security.Claims.ClaimTypes.Role)?.Value;
+
     public static string GetRole(this ClaimsPrincipal user) =>
-        user.FindFirst("role")?.Value ?? "User";
+        user.GetRoleValue() ?? "user";
 
     /// <summary>IT staff = role admin or it_staff (it_staff = cost center 7510).</summary>
     public static bool IsItStaff(this ClaimsPrincipal user) =>
-        AccessRules.IsItStaffRole(user.FindFirst("role")?.Value);
+        AccessRules.IsItStaffRole(user.GetRoleValue());
 }

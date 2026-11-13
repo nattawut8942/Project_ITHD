@@ -1,5 +1,6 @@
 import React from 'react';
 import EmployeeAvatar from './EmployeeAvatar';
+import ThemeToggle from './ThemeToggle';
 import { Menu } from 'lucide-react';
 import logodaikin from '../../public/icon-daikin (Custom).png';
 
@@ -27,10 +28,11 @@ export default function MobileNavbar({ user, onMenuClick }) {
       </div>
 
       <div className="flex items-center gap-3">
+        <ThemeToggle className="h-9 w-9" />
         <div className="text-right">
           <p className="text-xs font-semibold text-ink truncate max-w-[100px]">{user?.name?.split(' ')[0] || 'User'}</p>
           <p className="text-[10px] text-muted font-semibold tracking-tight">
-            {user?.role === 'admin' ? 'ADMIN' : user?.role === 'it_staff' ? 'IT STAFF' : 'USER'}
+            {user?.role === 'admin' ? 'IT ADMIN' : user?.role === 'it_staff' ? 'IT STAFF' : 'USER'}
           </p>
         </div>
 

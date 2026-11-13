@@ -46,6 +46,9 @@ public class UpdateTicketRequest
     [JsonPropertyName("safety_cable_ok")] public bool? SafetyCableOk { get; set; }
     /// <summary>พื้นที่ปฏิบัติงาน OK - work area left clean and safe.</summary>
     [JsonPropertyName("safety_area_ok")] public bool? SafetyAreaOk { get; set; }
+
+    /// <summary>Optional photos attached when closing (max 3). URLs returned by /api/upload/ticket-attachment.</summary>
+    [JsonPropertyName("closing_images")] public List<string>? ClosingImages { get; set; }
 }
 
 public class AddCommentRequest

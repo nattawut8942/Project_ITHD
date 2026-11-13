@@ -7,6 +7,7 @@ import {
 import { API_BASE } from '../config/api';
 import StatusBadge from './StatusBadge';
 import EmployeeAvatar from './EmployeeAvatar';
+import { spotlightOnlyProps } from '../utils/effects';
 import {
   getActionLabel, getActionDot, getPriorityLabel, getPriorityPill, getStatusDot, translateHistoryDetail
 } from '../utils/styleHelpers';
@@ -92,6 +93,14 @@ export default function TicketDetailModal({
   }[safetyState];
 
   // ---- Attachments ----
+  let closingPhotos = [];
+  try {
+    const parsedPhotos = typeof ticket.closing_images === 'string' ? JSON.parse(ticket.closing_images) : ticket.closing_images;
+    closingPhotos = Array.isArray(parsedPhotos) ? parsedPhotos : [];
+  } catch {
+    closingPhotos = [];
+  }
+
   let files = [];
   try {
     const parsed = typeof ticket.attachments === 'string' ? JSON.parse(ticket.attachments) : ticket.attachments;
@@ -112,7 +121,7 @@ export default function TicketDetailModal({
           role="dialog"
           aria-modal="true"
           aria-labelledby="ticket-detail-title"
-          className="relative z-50 flex w-full max-w-6xl flex-col overflow-hidden bg-paper h-[100dvh] sm:h-auto sm:max-h-[92vh] sm:rounded-lg border border-line shadow-lift animate-modal-pop"
+          className="relative z-50 flex w-full max-w-6xl flex-col overflow-hidden glass-card h-[100dvh] sm:h-auto sm:max-h-[92vh] sm:rounded-lg shadow-lift animate-modal-pop"
         >
 
           {/* Status strip: same colour as the status badge */}
@@ -149,6 +158,8 @@ export default function TicketDetailModal({
               </button>
             </div>
           </header>
+
+          <StatusStepper status={ticket.status} />
 
           {/* Body */}
           <div className="flex-1 overflow-y-auto custom-scrollbar px-4 sm:px-7 py-5">
@@ -289,6 +300,24 @@ export default function TicketDetailModal({
                         <p className="mb-1 text-xs font-semibold text-slate-500">วิธีแก้ไข</p>
                         <p className="whitespace-pre-wrap text-sm font-medium text-slate-800">{ticket.solution}</p>
                       </div>
+                      {closingPhotos.length > 0 && (
+                        <>
+                          <div className="h-px w-full bg-line" />
+                          <div>
+                            <p className="mb-2 text-xs font-semibold text-slate-500">รูปหลังแก้ไข</p>
+                            <div className="grid grid-cols-3 gap-2">
+                              {closingPhotos.map((url) => {
+                                const href = `${API_BASE.replace('/api', '')}${url}`;
+                                return (
+                                  <a key={url} href={href} target="_blank" rel="noreferrer" className="block">
+                                    <img src={href} alt="รูปหลังแก้ไข" className="h-24 w-full rounded-lg border border-line object-cover" />
+                                  </a>
+                                );
+                              })}
+                            </div>
+                          </div>
+                        </>
+                      )}
                     </div>
                   </Card>
                 )}
@@ -540,7 +569,7 @@ const ACCENT_CHIP = {
 
 function Card({ icon, title, right, tone = "border-line", accent = "slate", children }) {
   return (
-    <section className={`rounded-lg border bg-surface p-5 shadow-soft ${tone}`}>
+    <section {...spotlightOnlyProps} className={`spotlight rounded-lg border bg-surface p-5 shadow-soft ${tone}`}>
       <header className="mb-4 flex items-center justify-between gap-3">
         <div className="flex min-w-0 items-center gap-2.5">
           {icon && <span className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg ${ACCENT_CHIP[accent] || ACCENT_CHIP.slate}`}>{icon}</span>}
@@ -665,5 +694,65 @@ function PickerModal({ title, onClose, list, filter, actionLabel, onPick }) {
         </div>
       </div>
     </div>
+  );
+}
+
+// แถบขั้นตอนแนวนอน: เปิดงาน → กำลังดำเนินการ → ปิดงาน
+// เคสที่ถูกปฏิเสธหรือยกเลิกจะแสดงเป็นจุดจบแทน
+const FLOW = [
+  { key: 'open', label: 'เปิดงาน' },
+  { key: 'work', label: 'กำลังดำเนินการ' },
+  { key: 'done', label: 'ปิดงาน' },
+];
+
+function StatusStepper({ status }) {
+  const ended = status === 'Rejected' || status === 'Cancelled';
+  const current = status === 'Closed' ? 2 : status === 'In Progress' || status === 'On Hold' ? 1 : 0;
+  const paused = status === 'On Hold';
+
+  if (ended) {
+    const tone = status === 'Rejected' ? 'bg-rose-600 text-white' : 'bg-slate-500 text-white';
+    return (
+      <div className="flex items-center gap-3 border-b border-line bg-surface/60 px-5 py-3 sm:px-7">
+        <span className={`rounded-full px-3 py-1 text-xs font-semibold ${tone}`}>
+          {status === 'Rejected' ? 'เคสนี้ถูกปฏิเสธ' : 'เคสนี้ถูกยกเลิก'}
+        </span>
+        <span className="text-xs text-slate-500">ไม่มีขั้นตอนถัดไป</span>
+      </div>
+    );
+  }
+
+  return (
+    <nav aria-label="ขั้นตอนของเคส" className="border-b border-line bg-surface/60 px-5 py-4 sm:px-7">
+      <ol className="flex items-center">
+        {FLOW.map((step, i) => {
+          const done = i < current || (i === current && current === 2);
+          const active = i === current && current !== 2;
+          const dotTone = done
+            ? 'border-ink bg-ink text-white'
+            : active
+              ? paused ? 'border-orange-500 bg-orange-500 text-white' : 'border-ink bg-surface text-ink'
+              : 'border-line bg-surface text-slate-400';
+          const lineTone = i < current ? 'bg-ink' : 'bg-line';
+          return (
+            <li key={step.key} className={`flex items-center ${i < FLOW.length - 1 ? 'flex-1' : ''}`}>
+              <div className="flex flex-col items-center gap-1.5">
+                <span
+                  aria-current={active ? 'step' : undefined}
+                  className={`relative flex h-8 w-8 items-center justify-center rounded-full border-2 text-xs font-bold transition-colors ${dotTone}`}
+                >
+                  {done ? '✓' : i + 1}
+                  {active && !paused && <span className="absolute inset-0 -z-10 animate-ping rounded-full bg-ink/30" aria-hidden="true" />}
+                </span>
+                <span className={`whitespace-nowrap text-[11px] font-semibold ${active ? (paused ? 'text-orange-700' : 'text-ink') : done ? 'text-slate-700' : 'text-slate-500'}`}>
+                  {active && paused ? 'พักไว้' : step.label}
+                </span>
+              </div>
+              {i < FLOW.length - 1 && <span className={`mx-2 mb-5 h-0.5 flex-1 rounded-full ${lineTone}`} aria-hidden="true" />}
+            </li>
+          );
+        })}
+      </ol>
+    </nav>
   );
 }

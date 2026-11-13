@@ -7,14 +7,14 @@
 //    ชี้ backend production นี้ตอน dev ก็ได้เหมือนกัน (URL เดียวกัน)
 //    ⚠️ ถ้าใช้ตอน dev (npm run dev) ต้องเช็ค CORS + WebSocket
 //    proxying ฝั่ง IIS ก่อน ไม่งั้น SignalR อาจต่อไม่ติด
-// const API_URL = 'http://websrv01.dci.daikin.co.jp/ITHelpDeskSystem_API';
+const API_URL = 'http://websrv01.dci.daikin.co.jp/ITHelpDeskSystem_API';
 // const API_URL = 'http://websrv01.dci.daikin.co.jp/ITHelpDeskSystem';
 
 // ── โหมด 2: Dev บนเครื่องตัวเอง (ต่อ backend dev บน 10.49.24.4:3005) ──
 // const API_URL = 'http://10.49.24.4:3005';
 
 // ── โหมด 3: เผื่อย้อนกลับไปรันแบบ localhost ล้วนๆ (เครื่องเดียว ไม่ผ่าน LAN) ──
-const API_URL = 'http://localhost:3005';
+// const API_URL = 'http://localhost:3005';
 
 
 //  const API_URL = import.meta.env.PROD

@@ -9,6 +9,10 @@ import { Clock, CheckCircle, AlertTriangle, Plus, ChevronRight, MapPin, User, Mo
 import { useNavigate } from 'react-router-dom';
 import { API_BASE } from '../config/api';
 import StatusBadge from '../components/StatusBadge';
+import Sparkline from '../components/Sparkline';
+import { spotlightProps } from '../utils/effects';
+import { dailyCounts } from '../utils/trends';
+import { SkeletonRows } from '../components/Skeleton';
 
 const CHART_COLORS = ['#14213d', '#0f766e', '#e0a100', '#5b6779', '#2563eb', '#b42318'];
 
@@ -374,6 +378,10 @@ export default function DashboardPage() {
       { key: 'userClosed', label: 'ปิดแล้ว', desc: 'แก้ไขเรียบร้อย', value: myStats.completed, color: STAGE_COLOR.muted, inBar: true },
     ];
 
+  // แนวโน้ม 7 วันของการ์ดแต่ละใบ: นับเคสที่สร้างในแต่ละวันตามสถานะของการ์ด
+  const STAGE_STATUS = { itQueue: 'Open', userOpen: 'Open', itOnHold: 'On Hold', itInProgress: 'In Progress', userInProgress: 'In Progress', itClosed: 'Closed', userClosed: 'Closed' };
+  const stageMatches = (key, r) => r.status === STAGE_STATUS[key];
+
   const stageTotal = stages.reduce((sum, s) => sum + s.value, 0);
   const doneShare = stageTotal ? Math.round((stages[stages.length - 1].value / stageTotal) * 100) : 0;
 
@@ -474,7 +482,8 @@ export default function DashboardPage() {
                     type="button"
                     onClick={() => setDashboardFilter(current => current === stage.key ? '' : stage.key)}
                     aria-pressed={active}
-                    className={`group chip-wiggle lift flex min-h-[140px] flex-col justify-between rounded-lg border bg-surface p-5 text-left shadow-soft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 ${active ? 'border-ink ring-1 ring-ink' : 'border-line hover:border-ink-soft'}`}
+                    {...spotlightProps}
+                    className={`spotlight group chip-wiggle lift flex min-h-[140px] flex-col justify-between rounded-lg border bg-surface p-5 text-left shadow-soft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 ${active ? 'border-ink ring-1 ring-ink' : 'border-line hover:border-ink-soft'}`}
                   >
                     <span className="flex items-center justify-between gap-2">
                       <span className="flex items-center gap-2.5 text-sm font-medium text-ink-soft">
@@ -485,8 +494,11 @@ export default function DashboardPage() {
                       </span>
                       <ArrowUpRight className="h-3.5 w-3.5 text-muted opacity-0 transition-opacity group-hover:opacity-100" aria-hidden="true" />
                     </span>
-                    <span className="mt-4 font-display text-4xl font-semibold tabular-nums leading-none text-ink">
-                      {isLoading ? '—' : <CountUp value={stage.value} />}
+                    <span className="mt-4 flex items-end justify-between gap-2">
+                    <span className="font-display text-4xl font-semibold tabular-nums leading-none text-ink">
+                      {isLoading ? "—" : <CountUp value={stage.value} />}
+                    </span>
+                    {!isLoading && <Sparkline values={dailyCounts(requests, r => stageMatches(stage.key, r))} stroke="#3b82f6" />}
                     </span>
                     <span className="mt-3 text-xs text-muted">{stage.desc}</span>
                   </button>
@@ -515,10 +527,7 @@ export default function DashboardPage() {
                 </div>
 
                 {isLoading ? (
-                  <div className="flex items-center gap-2 px-5 py-10 text-sm text-muted">
-                    <LoaderCircle className="h-4 w-4 animate-spin" aria-hidden="true" />
-                    กำลังโหลดข้อมูล
-                  </div>
+                  <div className="p-5"><SkeletonRows rows={4} /></div>
                 ) : listItems.length === 0 ? (
                   <div className="flex flex-col items-center px-5 py-12 text-center">
                     <span className="flex h-14 w-14 items-center justify-center rounded-full bg-paper text-teal">

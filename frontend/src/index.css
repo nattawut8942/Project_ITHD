@@ -212,3 +212,120 @@ body {
 .glow-amber {
   box-shadow: 0 0 15px -3px rgba(245, 158, 11, 0.4);
 }
+
+/* ---------- Theme tokens (light by default, dark when <html class="dark">) ---------- */
+:root {
+  --c-paper: 243 244 246;
+  --c-surface: 255 255 255;
+  --c-ink: 29 78 216;
+  --c-ink-soft: 51 65 85;
+  --c-muted: 91 103 121;
+  --c-line: 221 227 236;
+  color-scheme: light;
+}
+
+.dark {
+  --c-paper: 15 23 42;
+  --c-surface: 30 41 59;
+  --c-ink: 59 130 246;
+  --c-ink-soft: 203 213 225;
+  --c-muted: 148 163 184;
+  --c-line: 51 65 85;
+  color-scheme: dark;
+}
+
+body {
+  transition: background-color 0.3s ease, color 0.3s ease;
+}
+
+/* Hard-coded light utilities that need a dark counterpart */
+.dark body { background: #0f172a; }
+.dark .bg-white { background-color: #1e293b !important; }
+.dark .bg-slate-50 { background-color: #1e293b !important; }
+.dark .bg-slate-100 { background-color: #334155 !important; }
+.dark .bg-slate-50\/70, .dark .bg-slate-50\/50 { background-color: rgba(30, 41, 59, 0.7) !important; }
+.dark .hover\:bg-slate-50:hover, .dark .hover\:bg-paper:hover { background-color: #334155 !important; }
+.dark .text-slate-900, .dark .text-slate-800, .dark .text-slate-700 { color: #e2e8f0 !important; }
+.dark .text-slate-600 { color: #cbd5e1 !important; }
+.dark .text-slate-500 { color: #94a3b8 !important; }
+.dark .border-slate-200, .dark .border-slate-300 { border-color: #334155 !important; }
+.dark .divide-slate-100 > * + * { border-color: #334155 !important; }
+.dark .shadow-soft { box-shadow: 0 1px 2px rgba(0,0,0,0.4), 0 6px 18px -10px rgba(0,0,0,0.6); }
+.dark .shadow-lift { box-shadow: 0 2px 4px rgba(0,0,0,0.4), 0 16px 32px -14px rgba(0,0,0,0.7); }
+.dark input::placeholder, .dark textarea::placeholder { color: #64748b; }
+
+/* ---------- Glass panel ---------- */
+.glass-card {
+  background: rgba(255, 255, 255, 0.7);
+  -webkit-backdrop-filter: blur(18px) saturate(140%);
+  backdrop-filter: blur(18px) saturate(140%);
+  border: 1px solid rgba(255, 255, 255, 0.6);
+}
+.dark .glass-card {
+  background: rgba(30, 41, 59, 0.7);
+  border-color: rgba(148, 163, 184, 0.15);
+}
+
+/* ---------- Spotlight: light follows the cursor across the card edge ---------- */
+.spotlight { position: relative; isolation: isolate; }
+.spotlight::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.3s ease;
+  background: radial-gradient(260px circle at var(--mx, 50%) var(--my, 50%), rgba(59, 130, 246, 0.14), transparent 60%);
+  z-index: -1;
+}
+.spotlight:hover::before { opacity: 1; }
+
+/* ---------- Tilt: small 3D lean toward the cursor ---------- */
+.tilt { transform-style: preserve-3d; transition: transform 0.25s ease; will-change: transform; }
+
+/* ---------- Skeleton shimmer ---------- */
+@keyframes shimmer {
+  0% { background-position: -400px 0; }
+  100% { background-position: 400px 0; }
+}
+.skeleton {
+  background: linear-gradient(90deg, #e5e7eb 25%, #f3f4f6 37%, #e5e7eb 63%);
+  background-size: 800px 100%;
+  animation: shimmer 1.4s ease-in-out infinite;
+  border-radius: 0.5rem;
+}
+.dark .skeleton {
+  background: linear-gradient(90deg, #1e293b 25%, #334155 37%, #1e293b 63%);
+  background-size: 800px 100%;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .spotlight::before, .tilt, body { transition: none !important; }
+  .skeleton { animation: none; }
+}
+
+/* พิมพ์ / PDF: ซ่อนเมนูและปุ่ม เหลือเฉพาะเนื้อหารายงาน */
+@media print {
+  aside, .no-print, header.md\:hidden { display: none !important; }
+  main { height: auto !important; overflow: visible !important; padding: 0 !important; }
+  body, html { background: #fff !important; }
+  .spotlight::before { display: none !important; }
+}
+
+/* ตารางในรายงาน: เลื่อนแนวนอนได้ และคอลัมน์แรกติดซ้ายตอนดูบนมือถือ */
+.report-scroll {
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  border-radius: 0.5rem;
+}
+@media (max-width: 767px) {
+  .report-scroll td:first-child,
+  .report-scroll th:first-child {
+    position: sticky;
+    left: 0;
+    z-index: 1;
+    background-color: rgb(var(--c-surface));
+    box-shadow: 4px 0 6px -4px rgba(20, 33, 61, 0.15);
+  }
+}

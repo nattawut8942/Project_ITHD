@@ -2,6 +2,7 @@ import colors from 'tailwindcss/colors.js';
 
 /** @type {import('tailwindcss').Config} */
 export default {
+  darkMode: 'class',
   content: [
     "./index.html",
     "./src/**/*.{js,ts,jsx,tsx}",
@@ -14,12 +15,12 @@ export default {
           soft: '#121b2f',
           deep: '#0b1120',
         },
-        paper: '#f3f4f6',
-        surface: '#ffffff',
-        ink: '#1d4ed8',
-        'ink-soft': '#334155',
-        muted: '#5b6779',
-        line: '#dde3ec',
+        paper: 'rgb(var(--c-paper) / <alpha-value>)',
+        surface: 'rgb(var(--c-surface) / <alpha-value>)',
+        ink: 'rgb(var(--c-ink) / <alpha-value>)',
+        'ink-soft': 'rgb(var(--c-ink-soft) / <alpha-value>)',
+        muted: 'rgb(var(--c-muted) / <alpha-value>)',
+        line: 'rgb(var(--c-line) / <alpha-value>)',
         // Brand value is DEFAULT (bg-teal, text-amber, ...). Spreading the default
         // scale keeps classes like text-teal-800 / bg-amber-50 / text-rose-800 working,
         // which status badges and device badges depend on.

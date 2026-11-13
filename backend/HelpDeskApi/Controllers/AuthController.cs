@@ -232,7 +232,7 @@ public class AuthController : ControllerBase
                 new
                 {
                     empCode = string.IsNullOrWhiteSpace(empCode) ? null : empCode.Trim(),
-                    username = (username ?? "").Trim(),
+                    username = (username ?? "").Trim().ToLowerInvariant(),
                     success,
                     reason,
                     ip = HttpContext.Connection.RemoteIpAddress?.ToString(),

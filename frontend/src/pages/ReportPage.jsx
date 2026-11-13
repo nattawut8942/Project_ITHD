@@ -16,9 +16,20 @@ import {
 import { getStatusLabel, getPriorityLabel } from '../utils/styleHelpers';
 import StatusBadge from '../components/StatusBadge';
 import EmployeeAvatar from '../components/EmployeeAvatar';
+import { SkeletonCards, SkeletonRows } from '../components/Skeleton';
+import Sparkline from '../components/Sparkline';
+import { buildXlsx, downloadXlsx } from '../utils/xlsx';
+import { dailyCounts } from '../utils/trends';
 
 // ✅ ปรับสีให้ตรงกับระบบ (Open=ฟ้า, In Progress=เหลือง, Closed=เขียว)
 // อัตราปิดงาน = เคสที่ปิดแล้ว / เคสทั้งหมด โดยไม่นับเคสที่ถูกปฏิเสธ (ไม่ใช่งานที่ต้องปิด)
+const KPI_HINT = {
+  'เคสทั้งหมด': 'ช่วงที่เลือก (ไม่นับเคสที่ยกเลิก)',
+  'อัตราปิดงาน': 'ไม่นับเคสที่ปฏิเสธ',
+  'เวลาแก้ไขเฉลี่ย': 'นับจากวันรับเคสถึงวันปิด',
+  'ปิดตามกำหนด': 'ปิดก่อนหรือตามวันกำหนด',
+};
+
 const closeRate = (completed, total, rejected = 0) => {
   const base = total - rejected;
   return base > 0 ? Math.round((completed / base) * 100) : 0;
@@ -71,6 +82,7 @@ export default function ReportPage() {
   const [endDate, setEndDate] = useState('');
   const [selectedMonth, setSelectedMonth] = useState('');
   const [selectedStockMonth, setSelectedStockMonth] = useState('');
+  const [rangePreset, setRangePreset] = useState('all');
 
   const applyMonthFilter = monthKey => {
     if (!monthKey) return;
@@ -82,7 +94,26 @@ export default function ReportPage() {
     setSelectedStockMonth('');
   };
 
+  // ช่วงเวลาสำเร็จรูป: days = null หมายถึงทั้งหมด
+  const applyRangePreset = (days, key) => {
+    setSelectedMonth('');
+    setSelectedStockMonth('');
+    setRangePreset(key);
+    if (!days) {
+      setStartDate('');
+      setEndDate('');
+      return;
+    }
+    const iso = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    const end = new Date();
+    const start = new Date();
+    start.setDate(end.getDate() - (days - 1));
+    setStartDate(iso(start));
+    setEndDate(iso(end));
+  };
+
   const updateDateFilter = (setter, value) => {
+    setRangePreset('');
     setSelectedMonth('');
     setSelectedStockMonth('');
     setter(value);
@@ -142,6 +173,118 @@ export default function ReportPage() {
       overdue, critical: filteredByDate.filter(r => r.priority === 'Critical' && r.status !== 'Closed').length,
     };
   }, [filteredByDate]);
+
+  // เคสที่ควรดูแลก่อน: ยังไม่ปิด และ (เกินกำหนด หรือความเร่งด่วนสูง) เรียงตามความเร่งด่วนและวันกำหนด
+  const attentionTickets = useMemo(() => {
+    const rank = { Critical: 0, High: 1, Medium: 2, Normal: 3, Low: 4 };
+    const now = new Date();
+    return filteredByDate
+      .filter(r => !['Closed', 'Rejected', 'Cancelled'].includes(r.status))
+      .map(r => {
+        const due = r.target_date ? new Date(r.target_date) : null;
+        const overdue = !!due && due < now;
+        return { ...r, _overdue: overdue };
+      })
+      .filter(r => r._overdue || r.priority === 'Critical' || r.priority === 'High')
+      .sort((a, b) => (rank[a.priority] ?? 9) - (rank[b.priority] ?? 9)
+        || (a.target_date || '9999').localeCompare(b.target_date || '9999'))
+      .slice(0, 8);
+  }, [filteredByDate]);
+
+  // ส่งออก Excel หลายชีต: สรุป, เคสทั้งหมด, ประเภทปัญหา, ทีมงาน, แผนก, รายเดือน, เคสที่ต้องดูแล, การเบิก Stock
+  const exportReportExcel = () => {
+    const statusTh = { Open: 'รอรับเรื่อง', 'In Progress': 'กำลังดำเนินการ', 'On Hold': 'พักไว้', Closed: 'ปิดแล้ว', Rejected: 'ปฏิเสธ', Cancelled: 'ยกเลิก' };
+    const dateTh = v => (v ? new Date(v).toLocaleDateString('th-TH') : '');
+    const period = `${startDate || 'ทั้งหมด'} ถึง ${endDate || 'ทั้งหมด'}`;
+
+    const sheets = [
+      {
+        name: 'สรุป',
+        header: ['หัวข้อ', 'ค่า'],
+        rows: [
+          ['ช่วงวันที่ (วันที่สร้างเคส)', period],
+          ['เคสทั้งหมด (ไม่นับที่ยกเลิก)', kpi.total],
+          ['อัตราปิดงาน (%) ไม่นับที่ปฏิเสธ', kpi.rate],
+          ['เวลาแก้ไขเฉลี่ย (วัน)', kpi.avgDays],
+          ['ปิดตามกำหนด (%)', kpi.slaRate],
+          ['รอรับเรื่อง', kpi.pending],
+          ['กำลังดำเนินการ', kpi.inProgress],
+          ['เสร็จแล้ว', kpi.completed],
+          ['ปฏิเสธ', kpi.rejected],
+          ['เกินกำหนด', kpi.overdue],
+          ['วิกฤตที่ยังไม่ปิด', kpi.critical],
+        ],
+      },
+      {
+        name: 'เคสทั้งหมด',
+        header: ['เลขเคส', 'โครงการ/หัวข้อ', 'ประเภทปัญหา', 'สถานะ', 'ความเร่งด่วน', 'ผู้แจ้ง', 'ผู้รับผิดชอบ', 'แผนก', 'สถานที่', 'วันที่สร้าง', 'กำหนดเสร็จ'],
+        rows: filteredByDate.map(r => [
+          r.req_id, r.project_name, r.problem_type_name || r.request_type, statusTh[r.status] || r.status, r.priority,
+          r.requester_name, r.assigned_name || '', r.cost_center || '', r.location || '', dateTh(r.created_at), dateTh(r.target_date),
+        ]),
+      },
+      {
+        name: 'ประเภทปัญหา',
+        header: ['ประเภทปัญหา', 'เคสทั้งหมด', 'ปิดแล้ว', 'ปฏิเสธ', 'อัตราปิดงาน (%)'],
+        rows: typeData.map(t => [t.name, t.total, t.completed, t.rejected, closeRate(t.completed, t.total, t.rejected)]),
+      },
+      {
+        name: 'ทีมงาน',
+        header: ['ผู้รับผิดชอบ', 'รหัสพนักงาน', 'เคสทั้งหมด', 'ปิดแล้ว', 'ปฏิเสธ', 'อัตราปิดงาน (%)', 'เวลาเฉลี่ย', 'ปิดตามกำหนด (%)'],
+        rows: staffData.map(s => [s.name, s.empCode, s.total, s.completed, s.rejected, s.rate, s.avgDays, s.sla]),
+      },
+      {
+        name: 'แผนก',
+        header: ['แผนก', 'เคสทั้งหมด', 'ปิดแล้ว', 'ปฏิเสธ', 'วิกฤต', 'อัตราปิดงาน (%)'],
+        rows: deptData.map(d => [d.cc, d.total, d.completed, d.rejected, d.critical, closeRate(d.completed, d.total, d.rejected)]),
+      },
+      {
+        name: 'รายเดือน',
+        header: ['เดือน', 'เคสทั้งหมด', 'ปิดแล้ว'],
+        rows: monthlyData.map(m => [m.month, m.total, m.completed]),
+      },
+      {
+        name: 'เคสที่ต้องดูแล',
+        header: ['เลขเคส', 'โครงการ/หัวข้อ', 'ความเร่งด่วน', 'สถานะ', 'ผู้รับผิดชอบ', 'กำหนดเสร็จ', 'เกินกำหนด'],
+        rows: attentionTickets.map(t => [t.req_id, t.project_name, t.priority, statusTh[t.status] || t.status, t.assigned_name || 'ยังไม่มีผู้รับ', dateTh(t.target_date), t._overdue ? 'ใช่' : 'ไม่']),
+      },
+      {
+        name: 'การเบิก Stock',
+        header: ['วันที่เบิก', 'เลขเคส', 'โครงการ', 'สถานะเคส', 'ประเภท', 'อุปกรณ์', 'ผู้เบิก', 'จำนวน', 'ราคาต่อหน่วย', 'มูลค่า'],
+        rows: stockUsage.tickets.flatMap(ticket => ticket.withdrawals.map(item => [
+          dateTh(item.withdrawnAt), ticket.reqId, ticket.projectName, statusTh[ticket.status] || ticket.status, ticket.typeName,
+          item.name, `${item.withdrawnByName} (${item.withdrawnBy})`, item.quantity, item.unitPrice ?? '', item.cost ?? '',
+        ])),
+      },
+    ];
+
+    const bytes = buildXlsx(sheets);
+    downloadXlsx(bytes, `report-${new Date().toISOString().slice(0, 10)}.xlsx`);
+  };
+
+  const exportTicketsCsv = () => {
+    const toCell = value => {
+      const s = String(value ?? '');
+      return /[",\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+    };
+    const statusTh = { Open: 'รอรับเรื่อง', 'In Progress': 'กำลังดำเนินการ', 'On Hold': 'พักไว้', Closed: 'ปิดแล้ว', Rejected: 'ปฏิเสธ', Cancelled: 'ยกเลิก' };
+    const header = ['เลขเคส', 'โครงการ/หัวข้อ', 'ประเภทปัญหา', 'สถานะ', 'ความเร่งด่วน', 'ผู้แจ้ง', 'ผู้รับผิดชอบ', 'แผนก', 'สถานที่', 'วันที่สร้าง', 'กำหนดเสร็จ'];
+    const rows = filteredByDate.map(r => [
+      r.req_id, r.project_name, r.problem_type_name || r.request_type, statusTh[r.status] || r.status, r.priority,
+      r.requester_name, r.assigned_name || '', r.cost_center || '', r.location || '',
+      r.created_at ? new Date(r.created_at).toLocaleDateString('th-TH') : '',
+      r.target_date ? new Date(r.target_date).toLocaleDateString('th-TH') : '',
+    ]);
+    const csv = `﻿${[header, ...rows].map(row => row.map(toCell).join(',')).join('\r\n')}`;
+    const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `report-tickets-${new Date().toISOString().slice(0, 10)}.csv`;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    URL.revokeObjectURL(url);
+  };
 
   const oldestOpenTickets = useMemo(() => {
     const now = new Date();
@@ -733,7 +876,33 @@ export default function ReportPage() {
             </div>
           </header>
 
-          <div className="px-6 py-3 border-b border-line bg-white flex items-center gap-2 flex-wrap">
+          <div className="px-6 py-3 border-b border-line bg-surface flex items-center gap-2 flex-wrap">
+            <div role="group" aria-label="ช่วงเวลาสำเร็จรูป" className="flex items-center gap-1 rounded-full border border-line bg-paper p-1">
+              {[
+                { key: '7d', label: '7 วัน', days: 7 },
+                { key: '30d', label: '30 วัน', days: 30 },
+                { key: '90d', label: '90 วัน', days: 90 },
+                { key: 'all', label: 'ทั้งหมด', days: null },
+              ].map(p => (
+                <button
+                  key={p.key}
+                  type="button"
+                  onClick={() => applyRangePreset(p.days, p.key)}
+                  aria-pressed={rangePreset === p.key}
+                  className={`rounded-full px-3 py-1 text-xs font-semibold transition-all ${rangePreset === p.key ? 'bg-ink text-white shadow-soft' : 'text-ink-soft hover:bg-surface'}`}
+                >
+                  {p.label}
+                </button>
+              ))}
+            </div>
+            <span className="mx-1 hidden h-6 w-px bg-line md:inline-block" aria-hidden="true" />
+            <div className="no-print ml-auto flex items-center gap-2">
+              <button type="button" onClick={exportReportExcel} className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg border border-line bg-surface px-3 text-xs font-semibold text-ink-soft transition-colors hover:bg-paper">
+                <Download className="h-3.5 w-3.5" /> ส่งออก Excel
+              </button>
+            </div>
+          </div>
+          <div className="px-6 py-3 border-b border-line bg-surface flex items-center gap-2 flex-wrap">
             <label htmlFor="report-month-filter" className="text-xs font-semibold text-ink-soft">เลือกเดือน</label>
             <input id="report-month-filter" type="month" value={selectedMonth} onChange={e => applyMonthFilter(e.target.value)}
               className="bg-surface border border-line rounded-lg px-3 py-1.5 text-xs font-medium text-ink-soft focus:outline-none focus:border-ink focus:ring-4 focus:ring-ink/10 shadow-soft" />
@@ -768,9 +937,9 @@ export default function ReportPage() {
 
           <div className="dash-rise flex-1 overflow-y-auto p-4 sm:p-6 bg-paper text-ink custom-scrollbar">
             {isLoading ? (
-              <div className="flex flex-col items-center justify-center h-full gap-4 text-muted">
-                <Activity className="w-10 h-10 animate-spin text-blue-500" />
-                <span className="font-semibold tracking-widest text-sm">กำลังประมวลผลข้อมูล...</span>
+              <div className="space-y-6">
+                <SkeletonCards count={4} />
+                <SkeletonRows rows={3} />
               </div>
             ) : (
               <div className="w-full space-y-8">
@@ -778,6 +947,45 @@ export default function ReportPage() {
                 {/* OVERVIEW TAB */}
                 {tab === 'overview' && (
                   <div className="space-y-8 animate-in fade-in slide-in-from-bottom-4 duration-500">
+
+                    {/* Summary strip: the most important numbers at a glance */}
+                    <div className="flex flex-wrap items-center gap-x-6 gap-y-2 rounded-lg border border-line bg-surface p-4 text-sm shadow-soft">
+                      <span className="font-display font-semibold text-ink">สรุปช่วงนี้</span>
+                      <span className="text-ink-soft">อัตราปิดงาน <b className="text-teal-700">{kpi.rate}%</b></span>
+                      <span className="text-ink-soft">เคสเกินกำหนด <b className={kpi.overdue ? 'text-rose-700' : 'text-slate-700'}>{kpi.overdue}</b></span>
+                      <span className="text-ink-soft">วิกฤตที่ยังไม่ปิด <b className={kpi.critical ? 'text-rose-700' : 'text-slate-700'}>{kpi.critical}</b></span>
+                      <span className="text-ink-soft">รอรับเรื่อง <b className="text-blue-700">{kpi.pending}</b></span>
+                    </div>
+
+                    {/* Attention list: what to look at first */}
+                    <section aria-labelledby="attention-heading" className="rounded-lg border border-line bg-surface shadow-soft">
+                      <header className="flex items-center justify-between gap-3 border-b border-line px-5 py-4">
+                        <h3 id="attention-heading" className="flex items-center gap-2 font-display text-base font-semibold text-ink">
+                          <AlertTriangle className="h-4 w-4 text-rose-600" /> เคสที่ต้องดูแลก่อน
+                        </h3>
+                        <span className="text-xs text-muted">{attentionTickets.length} รายการ · เรียงตามความเร่งด่วน</span>
+                      </header>
+                      {attentionTickets.length === 0 ? (
+                        <p className="px-5 py-8 text-center text-sm text-muted">ไม่มีเคสที่ต้องดูแลเป็นพิเศษในช่วงนี้</p>
+                      ) : (
+                        <ul className="divide-y divide-line">
+                          {attentionTickets.map(t => (
+                            <li key={t.id} className="flex flex-wrap items-center gap-3 px-5 py-3">
+                              <span className={`rounded-full border px-2.5 py-0.5 text-xs font-semibold ${t.priority === 'Critical' ? 'border-rose-200 bg-rose-50 text-rose-700' : t.priority === 'High' ? 'border-orange-200 bg-orange-50 text-orange-700' : 'border-line bg-paper text-ink-soft'}`}>
+                                {t.priority === 'Critical' ? 'วิกฤต' : t.priority === 'High' ? 'ด่วน' : t.priority}
+                              </span>
+                              <div className="min-w-0 flex-1">
+                                <p className="truncate text-sm font-semibold text-ink">{t.project_name || '-'}</p>
+                                <p className="truncate text-xs text-muted">{t.req_id} · {t.location || '-'} · ผู้รับ: {t.assigned_name || 'ยังไม่มีผู้รับ'}</p>
+                              </div>
+                              <span className={`whitespace-nowrap text-xs font-semibold ${t._overdue ? 'text-rose-700' : 'text-ink-soft'}`}>
+                                {t._overdue ? 'เกินกำหนด' : 'กำหนด'} {t.target_date ? new Date(t.target_date).toLocaleDateString('th-TH') : '-'}
+                              </span>
+                            </li>
+                          ))}
+                        </ul>
+                      )}
+                    </section>
 
                     {/* Main KPIs - Formal Style */}
                     <div className="grid grid-cols-2 xl:grid-cols-4 gap-6">
@@ -791,9 +999,13 @@ export default function ReportPage() {
                           <span className={`chip-icon flex h-10 w-10 items-center justify-center rounded-lg ${s.chip}`}>
                             <s.Icon className="h-5 w-5" />
                           </span>
-                          <div className="mt-4">
-                            <p className="whitespace-nowrap font-display text-3xl font-bold leading-none text-slate-900">{s.value}</p>
-                            <p className="mt-2 text-xs font-semibold text-slate-500">{s.label}</p>
+                          <div className="mt-4 flex items-end justify-between gap-2">
+                            <div className="min-w-0">
+                              <p className="whitespace-nowrap font-display text-3xl font-bold leading-none text-slate-900">{s.value}</p>
+                              <p className="mt-2 text-xs font-semibold text-slate-500">{s.label}</p>
+                              <p className="mt-0.5 text-[11px] text-muted">{KPI_HINT[s.label]}</p>
+                            </div>
+                            {i === 0 && <Sparkline values={dailyCounts(filteredByDate, () => true, 14)} stroke="#3b82f6" />}
                           </div>
                         </div>
                       ))}
@@ -844,7 +1056,7 @@ export default function ReportPage() {
                                 <stop offset="5%" stopColor="#3b82f6" stopOpacity={0.3} /><stop offset="95%" stopColor="#3b82f6" stopOpacity={0} />
                               </linearGradient>
                             </defs>
-                            <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" vertical={false} />
+                            <CartesianGrid strokeDasharray="3 3" stroke="rgb(var(--c-line))" vertical={false} />
                             <XAxis dataKey="month" tick={{ fontSize: 12, fill: '#64748b', fontWeight: '600' }} axisLine={false} tickLine={false} dy={10} />
                             <YAxis tick={{ fontSize: 12, fill: '#64748b', fontWeight: '600' }} axisLine={false} tickLine={false} />
                             <Tooltip content={<CustomTooltip />} />
@@ -983,7 +1195,7 @@ export default function ReportPage() {
                           <p className="text-center text-sm text-muted py-8">ยังไม่มีข้อมูลการเบิกใช้ Stock ในช่วงวันที่เลือก</p>
                         ) : (
                           <div className="overflow-x-auto">
-                            <table className="w-full text-sm text-left">
+                            <div className="report-scroll"><table className="w-full min-w-[560px] text-sm text-left">
                               <thead className="bg-white text-xs text-muted border-b border-line">
                                 <tr>
                                   <th className="px-4 py-3">อุปกรณ์</th>
@@ -1006,7 +1218,7 @@ export default function ReportPage() {
                                   </tr>
                                 ))}
                               </tbody>
-                            </table>
+                            </table></div>
                             {stockUsage.productCount > stockUsage.products.length && (
                               <p className="text-xs text-muted text-center mt-3">แสดง 8 รายการที่ใช้มากที่สุด จากทั้งหมด {stockUsage.productCount} ชนิด</p>
                             )}
@@ -1025,7 +1237,7 @@ export default function ReportPage() {
                             ) : (
                               <ResponsiveContainer width="100%" height={260}>
                                 <BarChart data={stockMonthlyForChart} margin={{ top: 5, right: 12, left: -18, bottom: 0 }}>
-                                  <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" vertical={false} />
+                                  <CartesianGrid strokeDasharray="3 3" stroke="rgb(var(--c-line))" vertical={false} />
                                   <XAxis dataKey="month" tick={{ fontSize: 11, fill: '#64748b' }} />
                                   <YAxis tick={{ fontSize: 11, fill: '#64748b' }} allowDecimals={false} />
                                   <Tooltip content={<CustomTooltip />} />
@@ -1054,7 +1266,7 @@ export default function ReportPage() {
                             ) : (
                               <ResponsiveContainer width="100%" height={260}>
                                 <BarChart data={stockMonthlyForChart} margin={{ top: 5, right: 12, left: 4, bottom: 0 }}>
-                                  <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" vertical={false} />
+                                  <CartesianGrid strokeDasharray="3 3" stroke="rgb(var(--c-line))" vertical={false} />
                                   <XAxis dataKey="month" tick={{ fontSize: 11, fill: '#64748b' }} />
                                   <YAxis tick={{ fontSize: 11, fill: '#64748b' }} />
                                   <Tooltip formatter={value => `฿${Number(value).toLocaleString('th-TH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`} />
@@ -1095,7 +1307,7 @@ export default function ReportPage() {
                               <p className="px-5 py-8 text-center text-sm text-muted">ไม่พบรายการเบิกในเดือนนี้</p>
                             ) : (
                               <div className="overflow-x-auto">
-                                <table className="w-full text-sm text-left">
+                                <div className="report-scroll"><table className="w-full min-w-[560px] text-sm text-left">
                                   <thead className="bg-white text-xs text-muted border-b border-line">
                                     <tr>
                                       <th className="px-4 py-3">เคส</th>
@@ -1126,7 +1338,7 @@ export default function ReportPage() {
                                       </tr>
                                     ))}
                                   </tbody>
-                                </table>
+                                </table></div>
                               </div>
                             )}
                           </section>
@@ -1139,7 +1351,7 @@ export default function ReportPage() {
                             <p className="text-center text-sm text-muted py-8">ยังไม่มีข้อมูลการใช้ Stock</p>
                           ) : (
                             <div className="overflow-x-auto">
-                              <table className="w-full text-sm text-left">
+                              <div className="report-scroll"><table className="w-full min-w-[560px] text-sm text-left">
                                 <thead className="bg-paper text-xs text-muted border-b border-line">
                                   <tr>
                                     <th className="px-4 py-3">ประเภทปัญหา</th>
@@ -1158,7 +1370,7 @@ export default function ReportPage() {
                                     </tr>
                                   ))}
                                 </tbody>
-                              </table>
+                              </table></div>
                             </div>
                           )}
                         </section>
@@ -1198,7 +1410,7 @@ export default function ReportPage() {
                           </div>
                           {highestCostTickets.length > 1 && (
                             <div className="overflow-x-auto">
-                              <table className="w-full text-sm text-left">
+                              <div className="report-scroll"><table className="w-full min-w-[560px] text-sm text-left">
                                 <thead className="bg-paper text-xs text-muted border-b border-line">
                                   <tr>
                                     <th className="px-4 py-2">Ticket ที่มีค่าใช้จ่ายสูง</th>
@@ -1224,7 +1436,7 @@ export default function ReportPage() {
                                     </tr>
                                   ))}
                                 </tbody>
-                              </table>
+                              </table></div>
                             </div>
                           )}
                         </section>
@@ -1236,7 +1448,7 @@ export default function ReportPage() {
                             <p className="text-center text-sm text-muted py-8">ไม่มีข้อมูลผู้เบิกในช่วงวันที่เลือก</p>
                           ) : (
                             <div className="overflow-x-auto">
-                              <table className="w-full text-sm text-left">
+                              <div className="report-scroll"><table className="w-full min-w-[560px] text-sm text-left">
                                 <thead className="bg-paper text-xs text-muted border-b border-line">
                                   <tr>
                                     <th className="px-4 py-3">ผู้เบิก</th>
@@ -1276,7 +1488,7 @@ export default function ReportPage() {
                                     </tr>
                                   ))}
                                 </tbody>
-                              </table>
+                              </table></div>
                             </div>
                           )}
                         </section>
@@ -1290,7 +1502,7 @@ export default function ReportPage() {
                             <p className="text-center text-sm text-muted py-6">ไม่มีเคสที่ใช้อุปกรณ์ในช่วงวันที่เลือก</p>
                           ) : (
                             <div className="overflow-x-auto">
-                              <table className="w-full text-sm text-left">
+                              <div className="report-scroll"><table className="w-full min-w-[560px] text-sm text-left">
                                 <thead className="bg-white text-xs text-muted border-b border-line">
                                   <tr>
                                     <th className="px-4 py-3">เคส</th>
@@ -1343,7 +1555,7 @@ export default function ReportPage() {
                                     </tr>
                                   ))}
                                 </tbody>
-                              </table>
+                              </table></div>
                               {stockTotalPages > 1 && (
                                 <div className="flex flex-col sm:flex-row items-center justify-between gap-3 px-4 py-3 border-t border-line bg-paper">
                                   <p className="text-xs font-medium text-muted">
@@ -1393,7 +1605,7 @@ export default function ReportPage() {
                   ) : (
                     <>
                       <div className="overflow-x-auto">
-                        <table className="w-full text-sm text-left">
+                        <div className="report-scroll"><table className="w-full min-w-[560px] text-sm text-left">
                           <thead className="bg-white text-xs text-muted border-b border-line">
                             <tr>
                               <th className="px-6 py-4">เคส</th>
@@ -1427,7 +1639,7 @@ export default function ReportPage() {
                               );
                             })}
                           </tbody>
-                        </table>
+                        </table></div>
                       </div>
 
                       {/* Pagination */}
@@ -1504,7 +1716,7 @@ export default function ReportPage() {
                         ) : (
                           <ResponsiveContainer width="100%" height={320}>
                             <BarChart data={subtypeData} layout="vertical" barSize={16} margin={{ top: 0, right: 20, left: -10, bottom: 0 }}>
-                              <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" horizontal={false} />
+                              <CartesianGrid strokeDasharray="3 3" stroke="rgb(var(--c-line))" horizontal={false} />
                               <XAxis type="number" tick={{ fontSize: 11, fill: '#94a3b8' }} axisLine={false} tickLine={false} />
                               <YAxis type="category" dataKey="name" width={150} tick={{ fontSize: 12, fill: '#64748b', fontWeight: '500' }} axisLine={false} tickLine={false} />
                               <Tooltip content={<CustomTooltip />} cursor={{ fill: '#f8fafc' }} />
@@ -1522,7 +1734,7 @@ export default function ReportPage() {
                         <h3 className="text-base font-bold text-ink">สรุปสถานะแต่ละประเภทปัญหา</h3>
                       </div>
                       <div className="overflow-x-auto">
-                        <table className="w-full text-sm text-left">
+                        <div className="report-scroll"><table className="w-full min-w-[560px] text-sm text-left">
                           <thead className="bg-white text-xs text-muted border-b border-line">
                             {/* ✅ เพิ่ม Emoji บนหัวตาราง */}
                             <tr>
@@ -1563,7 +1775,7 @@ export default function ReportPage() {
                               );
                             })}
                           </tbody>
-                        </table>
+                        </table></div>
                       </div>
                     </div>
                   </div>
@@ -1602,7 +1814,7 @@ export default function ReportPage() {
                         </div>
                       ) : (
                         <div className="overflow-x-auto">
-                          <table className="w-full text-sm text-left">
+                          <div className="report-scroll"><table className="w-full min-w-[560px] text-sm text-left">
                             <thead className="bg-white text-xs text-muted border-b border-line">
                               <tr>
                                 <th className="px-6 py-4">ชื่อทีมงาน</th>
@@ -1648,7 +1860,7 @@ export default function ReportPage() {
                                 </tr>
                               ))}
                             </tbody>
-                          </table>
+                          </table></div>
                         </div>
                       )}
                     </div>
@@ -1660,7 +1872,7 @@ export default function ReportPage() {
                     <h3 className="text-base font-bold text-ink">ผู้รับเคส × ประเภทงาน</h3>
                   </div>
                   <div className="overflow-x-auto">
-                    <table className="w-full text-sm text-left">
+                    <div className="report-scroll"><table className="w-full min-w-[560px] text-sm text-left">
                       <thead className="bg-white text-xs text-muted border-b border-line">
                         <tr>
                           <th className="px-6 py-4 sticky left-0 bg-white">Technician</th>
@@ -1695,7 +1907,7 @@ export default function ReportPage() {
                           );
                         })}
                       </tbody>
-                    </table>
+                    </table></div>
                   </div>
                   </div>
                 )}
@@ -1737,7 +1949,7 @@ export default function ReportPage() {
                         <h3 className="text-base font-bold text-ink mb-6">สถานที่ที่แจ้งปัญหา</h3>
                         <ResponsiveContainer width="100%" height={400}>
                           <BarChart data={locationData.data} layout="vertical" barSize={16} margin={{ top: 0, right: 20, left: -10, bottom: 0 }}>
-                            <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" horizontal={false} />
+                            <CartesianGrid strokeDasharray="3 3" stroke="rgb(var(--c-line))" horizontal={false} />
                             <XAxis type="number" tick={{ fontSize: 10, fill: '#94a3b8' }} axisLine={false} tickLine={false} />
                             <YAxis type="category" dataKey="name" width={150} tick={{ fontSize: 12, fill: '#64748b', fontWeight: '500' }} axisLine={false} tickLine={false} />
                             <Tooltip content={<CustomTooltip />} cursor={{ fill: '#f8fafc' }} />
@@ -1757,7 +1969,7 @@ export default function ReportPage() {
                         </h3>
                       </div>
                       <div className="overflow-x-auto">
-                        <table className="w-full text-sm text-left">
+                        <div className="report-scroll"><table className="w-full min-w-[560px] text-sm text-left">
                           <thead className="bg-white text-xs text-muted border-b border-line">
                             <tr>
                               <th className="px-6 py-4">พนักงาน</th>
@@ -1793,7 +2005,7 @@ export default function ReportPage() {
                               );
                             })}
                           </tbody>
-                        </table>
+                        </table></div>
                       </div>
                     </div>
                   </div>
@@ -1804,7 +2016,7 @@ export default function ReportPage() {
                     <h3 className="text-base font-bold text-ink">ผู้แจ้งที่มีเคสค้างมากสุด (Not Closed)</h3>
                   </div>
                   <div className="overflow-x-auto">
-                    <table className="w-full text-sm text-left">
+                    <div className="report-scroll"><table className="w-full min-w-[560px] text-sm text-left">
                       <thead className="bg-white text-xs text-muted border-b border-line">
                         {/* ✅ เพิ่ม Emoji บนหัวตาราง */}
                         <tr>
@@ -1826,7 +2038,7 @@ export default function ReportPage() {
                           </tr>
                         ))}
                       </tbody>
-                    </table>
+                    </table></div>
                   </div>
                   </div>
                 )}
@@ -1860,7 +2072,7 @@ export default function ReportPage() {
                         </div>
                       ) : (
                         <div className="overflow-x-auto">
-                          <table className="w-full text-sm text-left">
+                          <div className="report-scroll"><table className="w-full min-w-[560px] text-sm text-left">
                             <thead className="bg-white text-xs text-muted border-b border-line">
                               <tr>
                                 <th className="px-6 py-4">ประเภทปัญหา</th>
@@ -1891,7 +2103,7 @@ export default function ReportPage() {
                                 </tr>
                               ))}
                             </tbody>
-                          </table>
+                          </table></div>
                         </div>
                       )}
                     </div>

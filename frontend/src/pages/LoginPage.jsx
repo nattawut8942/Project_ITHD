@@ -48,10 +48,16 @@ const LoginPage = () => {
     };
 
     return (
-        <div className="flex min-h-screen flex-col bg-paper font-body text-ink-soft">
+        <div
+            className="relative flex min-h-screen flex-col bg-paper font-body text-ink-soft overflow-hidden"
+            style={{
+                backgroundImage: 'radial-gradient(rgba(20, 33, 61, 0.14) 1px, transparent 1px)',
+                backgroundSize: '22px 22px',
+            }}
+        >
             <main className="flex flex-1 items-center justify-center px-5 py-12">
-                <div className="dash-rise w-full max-w-md rounded-lg border border-line bg-surface p-7 shadow-lift sm:p-10">
-                    <div className="flex flex-col items-center text-center">
+                <div className="dash-rise w-full max-w-md glass-card rounded-lg p-7 shadow-lift sm:p-10">
+                    <div className="dash-rise flex flex-col items-center text-center" style={{ animationDelay: "0.05s" }}>
                         <img
                             src={logo}
                             alt="DAIKIN"
@@ -63,7 +69,7 @@ const LoginPage = () => {
                         <p className="mt-2 text-base text-muted">แจ้งปัญหาและติดตามงานบริการ IT ได้ในที่เดียว</p>
                     </div>
 
-                    <form onSubmit={handleSubmit} className="mt-10 space-y-6">
+                    <form onSubmit={handleSubmit} className="dash-rise mt-10 space-y-6" style={{ animationDelay: "0.14s" }}>
                         <div>
                             <label htmlFor="username" className="block text-sm font-medium text-ink">
                                 ชื่อผู้ใช้
@@ -136,7 +142,7 @@ const LoginPage = () => {
                         </button>
                     </form>
 
-                    <div className="mt-10 border-t border-line pt-6 text-center">
+                    <div className="dash-rise mt-10 border-t border-line pt-6 text-center" style={{ animationDelay: "0.24s" }}>
                         <button
                             type="button"
                             onClick={() => navigate('/tv')}

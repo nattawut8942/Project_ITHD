@@ -1,10 +1,12 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import axios from 'axios';
 import * as signalR from '@microsoft/signalr';
+import { useNavigate } from 'react-router-dom';
 import ToastNotification from '../components/ToastNotification';
+import ThemeToggle from '../components/ThemeToggle';
 import {
   LayoutDashboard, Clock, CheckCircle, MapPin, X, User, Search,
-  AlertCircle, Laptop, ArrowRight, Grid, List
+  AlertCircle, Laptop, ArrowRight, Grid, List, ArrowLeft
 } from 'lucide-react';
 import { getDeviceTypeColor, getRequestTypeIcon, formatDateShort, formatThaiDateTime, getStatusStyle, getStatusLabel as displayStatusLabel } from '../utils/styleHelpers';
 import StatusBadge from '../components/StatusBadge';
@@ -12,9 +14,16 @@ import { API_BASE } from '../config/api';
 import EmployeeAvatar from '../components/EmployeeAvatar';
 
 export default function TVMonitor() {
+  const navigate = useNavigate();
   // Grid is the default: easier to read at a distance on a large screen.
   // A small toggle button lets whoever sets up the screen switch to list.
   const [layoutMode, setLayoutMode] = useState('grid');
+
+  // Go back to the previous page; if there is no history (TV opened directly), go home.
+  const handleBack = () => {
+    if (window.history.length > 1) navigate(-1);
+    else navigate('/');
+  };
 
   const [requests, setRequests] = useState([]);
   const [isLoading, setIsLoading] = useState(true);
@@ -322,6 +331,18 @@ export default function TVMonitor() {
             </div>
 
             <div className="flex flex-wrap items-center gap-4 text-right">
+              <button
+                type="button"
+                onClick={handleBack}
+                aria-label="ย้อนกลับ"
+                title="ย้อนกลับ"
+                className="flex h-11 w-11 items-center justify-center rounded-lg border border-line bg-surface text-ink-soft shadow-soft transition-colors hover:text-ink"
+              >
+                <ArrowLeft className="w-5 h-5" />
+              </button>
+
+              <ThemeToggle className="h-11 w-11" />
+
               <div className="text-right">
                 <p className="text-2xl font-bold text-ink tabular-nums tracking-wide leading-none">
                   {now.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', second: '2-digit' })}
