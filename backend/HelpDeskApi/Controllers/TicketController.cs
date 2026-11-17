@@ -638,13 +638,19 @@ public class TicketController : ControllerBase
                 if (string.IsNullOrWhiteSpace(body.RootCause) || string.IsNullOrWhiteSpace(body.Solution))
                     return BadRequest(ApiResponse.Fail("กรุณาระบุสาเหตุของปัญหาและวิธีแก้ก่อนปิดเคส"));
 
-                // ── Safety checklist: all 3 items must be confirmed before closing ──
-                // The frontend disables the button until they are ticked, but the
-                // check is enforced here too so the API can't be closed without it.
-                var missingSafety = new List<string>();
-                if (body.SafetyPlugOk != true) missingSafety.Add("ปลั๊กไฟ");
-                if (body.SafetyCableOk != true) missingSafety.Add("สายไฟ");
-                if (body.SafetyAreaOk != true) missingSafety.Add("พื้นที่ปฏิบัติงาน");
+                // ── Safety checklist: all 3 items must have an answer before closing ──
+                // Each answer is "ok" | "not_ok" | "na". The frontend disables the button
+                // until all are chosen, but the check is enforced here too.
+                var safetyAnswers = new (string Label, string? Value)[]
+                {
+                    ("ปลั๊กไฟ", body.SafetyPlugOk),
+                    ("สายไฟ", body.SafetyCableOk),
+                    ("พื้นที่ปฏิบัติงาน", body.SafetyAreaOk),
+                };
+                var missingSafety = safetyAnswers
+                    .Where(s => s.Value is not ("ok" or "not_ok" or "na"))
+                    .Select(s => s.Label)
+                    .ToList();
                 if (missingSafety.Count > 0)
                     return BadRequest(ApiResponse.Fail(
                         $"กรุณาตรวจสอบความปลอดภัยให้ครบก่อนปิดเคส (ยังไม่ได้ยืนยัน: {string.Join(", ", missingSafety)})"));
@@ -669,9 +675,34 @@ public class TicketController : ControllerBase
                     // whatever the frontend happened to send (which could be stale or spoofed).
                     var stockProducts = await _stockApi.GetProductsAsync();
 
+                    // Reject the same asset (S/N) listed twice in one request before withdrawing anything
+                    var assetKeys = body.StockItems
+                        .Where(i => string.Equals(i.DeviceType, "Asset", StringComparison.OrdinalIgnoreCase) && !string.IsNullOrWhiteSpace(i.SerialNumber))
+                        .Select(i => $"{i.ProductId}|{i.SerialNumber!.Trim()}")
+                        .ToList();
+                    if (assetKeys.Count != assetKeys.Distinct().Count())
+                        return BadRequest(ApiResponse.Fail("มี S/N อุปกรณ์ซ้ำกันในรายการเบิก กรุณาตรวจสอบก่อนปิดเคส"));
+
+                    // Line ids that are done (withdrawn now, or already recorded earlier). Echoed back on
+                    // failure so the frontend drops them and a retry does not withdraw them twice.
+                    var withdrawnLineIds = new List<string>();
+
                     foreach (var item in body.StockItems)
                     {
                         var stockProduct = stockProducts.FirstOrDefault(p => p.ProductID == item.ProductId);
+
+                        // Asset already recorded for this ticket (an earlier attempt succeeded) - skip it
+                        if (string.Equals(item.DeviceType, "Asset", StringComparison.OrdinalIgnoreCase) && !string.IsNullOrWhiteSpace(item.SerialNumber))
+                        {
+                            var alreadyRecorded = await conn.ExecuteScalarAsync<int>(
+                                "SELECT COUNT(1) FROM dbo.ithd_ticket_stock_items WHERE ticket_id = @ticketId AND product_id = @productId AND serial_number = @serial",
+                                new { ticketId, productId = item.ProductId, serial = item.SerialNumber!.Trim() });
+                            if (alreadyRecorded > 0)
+                            {
+                                if (item.LineId != null) withdrawnLineIds.Add(item.LineId);
+                                continue;
+                            }
+                        }
 
                         var realProductName = stockProduct?.ProductName ?? item.ProductName;
                         var unitPrice = stockProduct?.LastPrice;
@@ -692,8 +723,12 @@ public class TicketController : ControllerBase
 
                         if (!withdrawResult.Success)
                         {
-                            return BadRequest(ApiResponse.Fail(
-                                $"เบิก {realProductName ?? $"#{item.ProductId}"} ไม่สำเร็จ: {withdrawResult.Error} — เคสยังไม่ถูกปิด กรุณาแก้ไขรายการแล้วลองใหม่"));
+                            return BadRequest(new
+                            {
+                                success = false,
+                                message = $"เบิก {realProductName ?? $"#{item.ProductId}"} ไม่สำเร็จ: {withdrawResult.Error} — เคสยังไม่ถูกปิด รายการที่เบิกสำเร็จแล้วถูกเอาออกจากรายการ กรุณาลองปิดเคสอีกครั้ง",
+                                withdrawn = withdrawnLineIds
+                            });
                         }
 
                         // Record on the Helpdesk side right away, so a successful withdrawal
@@ -717,6 +752,8 @@ public class TicketController : ControllerBase
                                 empCode,
                                 withdrawnAt = GetBangkokNow()
                             });
+
+                        if (item.LineId != null) withdrawnLineIds.Add(item.LineId);
                     }
                 }
             }
@@ -781,10 +818,10 @@ public class TicketController : ControllerBase
                 parameters.Add("completedAt", GetBangkokNow());
                 updateFields.Add("completed_at = @completedAt");
 
-                // Safety checklist - validated above, so all three are true here.
-                parameters.Add("safetyPlugOk", true);
-                parameters.Add("safetyCableOk", true);
-                parameters.Add("safetyAreaOk", true);
+                // Safety checklist - validated above, so each answer is "ok", "not_ok" or "na" here.
+                parameters.Add("safetyPlugOk", body.SafetyPlugOk);
+                parameters.Add("safetyCableOk", body.SafetyCableOk);
+                parameters.Add("safetyAreaOk", body.SafetyAreaOk);
                 parameters.Add("safetyCheckedAt", now);
                 updateFields.Add("safety_plug_ok = @safetyPlugOk");
                 updateFields.Add("safety_cable_ok = @safetyCableOk");
@@ -809,9 +846,16 @@ public class TicketController : ControllerBase
             // ── LOG History ───────────────────────────────────────
             if (body.Status != null && body.Status != ticketStatus)
             {
+                static string SafetyText(string? v) => v switch
+                {
+                    "ok" => "OK",
+                    "not_ok" => "ไม่ OK",
+                    "na" => "ไม่เกี่ยวข้อง",
+                    _ => "-"
+                };
                 var details = body.Status switch
                 {
-                    "Closed" => $"ปิดเคสโดย {userName}\nสาเหตุ: {body.RootCause}\nวิธีแก้: {body.Solution}\nตรวจความปลอดภัย: ปลั๊กไฟ OK, สายไฟ OK, พื้นที่ปฏิบัติงาน OK",
+                    "Closed" => $"ปิดเคสโดย {userName}\nสาเหตุ: {body.RootCause}\nวิธีแก้: {body.Solution}\nตรวจความปลอดภัย: ปลั๊กไฟ {SafetyText(body.SafetyPlugOk)}, สายไฟ {SafetyText(body.SafetyCableOk)}, พื้นที่ปฏิบัติงาน {SafetyText(body.SafetyAreaOk)}",
                     "Rejected" => $"ปฏิเสธโดย {userName}" + (!string.IsNullOrEmpty(body.Comment) ? $": {body.Comment}" : ""),
                     "Cancelled" => $"ยกเลิกโดย {userName}",
                     "On Hold" => $"พักไว้โดย {userName}: {body.HoldReason ?? ""}",
@@ -951,6 +995,189 @@ public class TicketController : ControllerBase
         {
             Console.Error.WriteLine($"Delete ticket error: {ex}");
             return StatusCode(500, ApiResponse.Fail("Failed to delete ticket"));
+        }
+    }
+
+    // PUT /api/tickets/{ticketId}/requester-edit - the requester corrects their own ticket while it is still Open.
+    // Every field of the request form can change; each change is written to the history in the same transaction.
+    [HttpPut("tickets/{ticketId:int}/requester-edit")]
+    [Authorize]
+    public async Task<IActionResult> RequesterEditTicket(int ticketId, [FromBody] RequesterEditRequest body)
+    {
+        var projectName = body.ProjectName?.Trim() ?? "";
+        if (projectName.Length == 0)
+            return BadRequest(ApiResponse.Fail("กรุณาระบุหัวข้อปัญหา"));
+        if (body.ProblemTypeId is null)
+            return BadRequest(ApiResponse.Fail("กรุณาเลือกประเภทปัญหา"));
+        var priority = body.Priority ?? "";
+        if (priority is not ("Normal" or "Medium" or "High" or "Critical"))
+            return BadRequest(ApiResponse.Fail("ระดับความเร่งด่วนไม่ถูกต้อง"));
+        var deviceType = string.IsNullOrWhiteSpace(body.DeviceType) ? "Not Applicable (N/A)" : body.DeviceType.Trim();
+        var isNoDevice = deviceType == "Not Applicable (N/A)";
+        var deviceCount = isNoDevice ? 0 : (body.DeviceCount ?? 0);
+        if (!isNoDevice && deviceCount < 1)
+            return BadRequest(ApiResponse.Fail("จำนวนต้องไม่น้อยกว่า 1"));
+
+        try
+        {
+            using var conn = await _db.GetOpenConnectionAsync();
+            var ticket = await conn.QueryFirstOrDefaultAsync("SELECT * FROM dbo.ithd_tickets WHERE id = @ticketId", new { ticketId });
+            if (ticket == null)
+                return NotFound(ApiResponse.Fail("Ticket not found"));
+
+            var row = (IDictionary<string, object>)ticket;
+            var empCode = User.GetEmpCode();
+            var owner = row["empCode_created"] as string ?? "";
+            if (!string.Equals(empCode.Trim(), owner.Trim(), StringComparison.OrdinalIgnoreCase))
+                return StatusCode(403, ApiResponse.Fail("แก้ไขได้เฉพาะเคสของคุณ"));
+            if ((row["status"] as string) != "Open")
+                return BadRequest(ApiResponse.Fail("แก้ไขได้เฉพาะเคสที่ยังไม่ถูกรับ"));
+
+            var now = GetBangkokNow();
+            var requestType = string.IsNullOrWhiteSpace(body.RequestType) ? "Other" : body.RequestType!.Trim();
+            var problemTypeName = body.ProblemTypeName ?? "";
+            var problemSubtypeName = body.ProblemSubtypeName ?? "";
+            var notes = body.Notes ?? "";
+            var location = body.Location ?? "";
+            var phoneInternal = body.PhoneInternal ?? "";
+            var phonePersonal = body.PhonePersonal ?? "";
+            var targetDate = body.TargetDate ?? (row["target_date"] as DateTime?) ?? now;
+
+            var changes = new List<string>();
+            void Track(string label, object? before, string after)
+            {
+                var old = before switch
+                {
+                    null => "",
+                    DBNull => "",
+                    DateTime dt => dt.ToString("yyyy-MM-dd"),
+                    _ => before.ToString() ?? ""
+                };
+                if (old != after) changes.Add($"{label} จาก \"{old}\" เป็น \"{after}\"");
+            }
+            Track("ประเภทปัญหา", row["problem_type_name"], problemTypeName);
+            Track("ประเภทย่อย", row["problem_subtype_name"], problemSubtypeName);
+            Track("หัวข้อปัญหา", row["project_name"], projectName);
+            Track("รายละเอียด", row["notes"], notes);
+            Track("สถานที่", row["location"], location);
+            Track("ประเภทอุปกรณ์", row["device_type"], deviceType);
+            Track("จำนวน", row["device_count"], deviceCount.ToString());
+            Track("เบอร์ภายใน", row["phone_internal"], phoneInternal);
+            Track("เบอร์มือถือ", row["phone_personal"], phonePersonal);
+            Track("วันที่ต้องการให้เสร็จ", row["target_date"], targetDate.ToString("yyyy-MM-dd"));
+            var oldPriority = row["priority"] as string ?? "";
+            if (oldPriority != priority)
+                changes.Add($"ความเร่งด่วนจาก {ThaiLabels.Priority(oldPriority)} เป็น {ThaiLabels.Priority(priority)}");
+
+            if (changes.Count == 0)
+                return Ok(new { success = true, message = "ไม่มีการเปลี่ยนแปลง" });
+
+            var userName = User.GetName();
+            using var tx = conn.BeginTransaction();
+            var updated = await conn.ExecuteAsync(@"
+                UPDATE dbo.ithd_tickets
+                SET request_type = @requestType, problem_type_id = @problemTypeId, problem_subtype_id = @problemSubtypeId,
+                    problem_type_name = @problemTypeName, problem_subtype_name = @problemSubtypeName,
+                    project_name = @projectName, notes = @notes, location = @location,
+                    device_type = @deviceType, device_count = @deviceCount,
+                    phone_internal = @phoneInternal, phone_personal = @phonePersonal,
+                    target_date = @targetDate, priority = @priority, updated_at = @now
+                WHERE id = @ticketId AND empCode_created = @empCode AND status = 'Open'",
+                new
+                {
+                    ticketId, empCode, requestType,
+                    problemTypeId = body.ProblemTypeId, problemSubtypeId = body.ProblemSubtypeId,
+                    problemTypeName, problemSubtypeName, projectName, notes, location,
+                    deviceType, deviceCount, phoneInternal, phonePersonal, targetDate, priority, now
+                }, tx);
+            if (updated != 1)
+            {
+                tx.Rollback();
+                return Conflict(ApiResponse.Fail("เคสถูกเปลี่ยนสถานะแล้ว กรุณารีเฟรชหน้าจอ"));
+            }
+
+            await conn.ExecuteAsync(
+                "INSERT INTO dbo.ithd_ticket_history (ticket_id, action_type, actor_empCode, actor_name, details, created_at) VALUES (@ticketId, 'Requester Edited', @empCode, @userName, @details, @createdAt)",
+                new { ticketId, empCode, userName, details = "ผู้แจ้งแก้ไขข้อมูล: " + string.Join("; ", changes), createdAt = now }, tx);
+            tx.Commit();
+
+            await _hub.NotifyTicketsUpdatedAsync();
+            return Ok(new { success = true, message = "Updated" });
+        }
+        catch (Exception ex)
+        {
+            Console.Error.WriteLine($"Requester edit error: {ex}");
+            return StatusCode(500, ApiResponse.Fail("Failed to update"));
+        }
+    }
+
+    // PUT /api/tickets/{ticketId}/admin-correct - admin fixes the problem type the requester picked wrongly.
+    // Only the type and sub-type change; a reason is required and the old/new values go into the history.
+    // Cancelled tickets are not editable. Other statuses are allowed so that reports count the corrected type.
+    [HttpPut("tickets/{ticketId:int}/admin-correct")]
+    [Authorize]
+    [RequirePermission(AccessRules.PermTicketsCorrect)]
+    public async Task<IActionResult> AdminCorrectTicket(int ticketId, [FromBody] AdminCorrectRequest body)
+    {
+        var typeName = body.ProblemTypeName?.Trim() ?? "";
+        var subtypeName = body.ProblemSubtypeName?.Trim() ?? "";
+        var reason = body.Reason?.Trim() ?? "";
+        if (body.ProblemTypeId is null || typeName.Length == 0)
+            return BadRequest(ApiResponse.Fail("กรุณาเลือกประเภทปัญหา"));
+        if (reason.Length < 5)
+            return BadRequest(ApiResponse.Fail("กรุณาระบุเหตุผลในการแก้ไข (อย่างน้อย 5 ตัวอักษร)"));
+
+        try
+        {
+            using var conn = await _db.GetOpenConnectionAsync();
+            var ticket = await conn.QueryFirstOrDefaultAsync(
+                "SELECT id, status, problem_type_name, problem_subtype_name FROM dbo.ithd_tickets WHERE id = @ticketId",
+                new { ticketId });
+            if (ticket == null)
+                return NotFound(ApiResponse.Fail("Ticket not found"));
+
+            var row = (IDictionary<string, object>)ticket;
+            if ((row["status"] as string) == "Cancelled")
+                return BadRequest(ApiResponse.Fail("เคสที่ถูกยกเลิกแก้ไขไม่ได้"));
+
+            var oldType = row["problem_type_name"] as string ?? "";
+            var oldSubtype = row["problem_subtype_name"] as string ?? "";
+            var changes = new List<string>();
+            if (oldType != typeName)
+                changes.Add($"ประเภทปัญหาจาก \"{oldType}\" เป็น \"{typeName}\"");
+            if (oldSubtype != subtypeName)
+                changes.Add($"ประเภทย่อยจาก \"{oldSubtype}\" เป็น \"{subtypeName}\"");
+            if (changes.Count == 0)
+                return Ok(new { success = true, message = "ไม่มีการเปลี่ยนแปลง" });
+
+            var now = GetBangkokNow();
+            var empCode = User.GetEmpCode();
+            var userName = User.GetName();
+            using var tx = conn.BeginTransaction();
+            var updated = await conn.ExecuteAsync(@"
+                UPDATE dbo.ithd_tickets
+                SET problem_type_id = @problemTypeId, problem_subtype_id = @problemSubtypeId,
+                    problem_type_name = @typeName, problem_subtype_name = @subtypeName, updated_at = @now
+                WHERE id = @ticketId AND status <> 'Cancelled'",
+                new { ticketId, problemTypeId = body.ProblemTypeId, problemSubtypeId = body.ProblemSubtypeId, typeName, subtypeName, now }, tx);
+            if (updated != 1)
+            {
+                tx.Rollback();
+                return Conflict(ApiResponse.Fail("เคสถูกเปลี่ยนสถานะแล้ว กรุณารีเฟรชหน้าจอ"));
+            }
+
+            await conn.ExecuteAsync(
+                "INSERT INTO dbo.ithd_ticket_history (ticket_id, action_type, actor_empCode, actor_name, details, created_at) VALUES (@ticketId, 'Admin Corrected', @empCode, @userName, @details, @createdAt)",
+                new { ticketId, empCode, userName, details = $"ผู้ดูแลแก้ไขประเภท (เหตุผล: {reason}): " + string.Join("; ", changes), createdAt = now }, tx);
+            tx.Commit();
+
+            await _hub.NotifyTicketsUpdatedAsync();
+            return Ok(new { success = true, message = "Updated" });
+        }
+        catch (Exception ex)
+        {
+            Console.Error.WriteLine($"Admin correct error: {ex}");
+            return StatusCode(500, ApiResponse.Fail("Failed to update"));
         }
     }
 

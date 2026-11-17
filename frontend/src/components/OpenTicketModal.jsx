@@ -19,7 +19,7 @@ const PRIORITY_OPTIONS = [
     { value: 'Critical', label: 'วิกฤต', hint: 'งานหยุดชะงัก', Icon: AlertTriangle, active: 'border-rose-600 bg-rose-600 text-white', idle: 'text-rose-800 hover:border-rose-400' },
 ];
 
-export default function OpenTicketModal({ user, onClose, onSubmit, isSubmittingTicket }) {
+export default function OpenTicketModal({ user, onClose, onSubmit, isSubmittingTicket, editTicket = null }) {
     const [masterData, setMasterData] = useState(null);
     const [loadingMaster, setLoadingMaster] = useState(true);
     const [attachments, setAttachments] = useState([]);
@@ -36,6 +36,7 @@ export default function OpenTicketModal({ user, onClose, onSubmit, isSubmittingT
         projectName: '',
         targetDate: getLocalDate(),
         deviceCount: 1,
+        noDevice: false,
         priority: 'Normal',
         requirements: '',
         phone_internal: '',
@@ -75,6 +76,32 @@ export default function OpenTicketModal({ user, onClose, onSubmit, isSubmittingT
         setPreviewUrls(next);
         return () => Object.values(next).forEach(url => URL.revokeObjectURL(url));
     }, [attachments]);
+
+    // Edit mode: prefill every field from the existing ticket once the master lists are loaded
+    useEffect(() => {
+        if (!editTicket || !masterData) return;
+        const [locName, subLocName] = (editTicket.location || '').split(' › ');
+        const loc = masterData.locations.find(l => l.name === locName);
+        const subLoc = loc ? masterData.subLocations.find(s => s.location_id === loc.id && s.name === subLocName) : null;
+        const device = masterData.deviceTypes.find(d => d.name === editTicket.device_type);
+        setFormData({
+            problemTypeId: editTicket.problem_type_id ? String(editTicket.problem_type_id) : '',
+            problemSubtypeId: editTicket.problem_subtype_id ? String(editTicket.problem_subtype_id) : '',
+            locationId: loc ? String(loc.id) : '',
+            subLocationId: subLoc ? String(subLoc.id) : '',
+            deviceTypeId: device ? String(device.id) : '',
+            projectName: editTicket.project_name ?? '',
+            targetDate: (editTicket.target_date || '').slice(0, 10) || getLocalDate(),
+            deviceCount: editTicket.device_count ?? 1,
+            noDevice: editTicket.device_type === 'Not Applicable (N/A)',
+            priority: editTicket.priority ?? 'Normal',
+            requirements: editTicket.notes ?? '',
+            phone_internal: editTicket.phone_internal ?? '',
+            phone_personal: editTicket.phone_personal ?? '',
+            problem_type_name: '',
+            problem_subtype_name: '',
+        });
+    }, [masterData, editTicket?.id]);
 
     const handleChange = (e) => {
         const { name, value } = e.target;
@@ -142,9 +169,9 @@ export default function OpenTicketModal({ user, onClose, onSubmit, isSubmittingT
     const handleSubmit = async (e) => {
         e.preventDefault();
 
-        // Upload files ก่อน (ถ้ามี)
+        // Upload files ก่อน (ถ้ามี) - ไม่ใช้ในโหมดแก้ไข
         let uploadedFiles = [];
-        if (attachments.length > 0) {
+        if (attachments.length > 0 && !editTicket) {
             const formDataFiles = new FormData();
             attachments.forEach(f => formDataFiles.append('files', f));
             try {
@@ -173,8 +200,8 @@ export default function OpenTicketModal({ user, onClose, onSubmit, isSubmittingT
             problem_type_name: selectedType?.name || '',
             problem_subtype_name: selectedSubtype?.name || '',
             project_name: formData.projectName,
-            device_type: selectedDevice?.name || 'Not Applicable (N/A)',
-            device_count: parseInt(formData.deviceCount, 10) || 1,
+            device_type: formData.noDevice ? 'Not Applicable (N/A)' : (selectedDevice?.name || 'Not Applicable (N/A)'),
+            device_count: formData.noDevice ? 0 : (parseInt(formData.deviceCount, 10) || 1),
             location: [selectedLoc?.name, selectedSubLoc?.name].filter(Boolean).join(' › '),
             priority: formData.priority,
             target_date: formData.targetDate || getLocalDate(),
@@ -184,6 +211,12 @@ export default function OpenTicketModal({ user, onClose, onSubmit, isSubmittingT
             phone_personal: formData.phone_personal,
             emp_pic_url: user?.empPic || '',
         };
+        if (editTicket) {
+            // Edit mode sends only the editable fields; attachments and photo stay as they were
+            const { attachments: _files, emp_pic_url: _pic, ...editPayload } = payload;
+            onSubmit(editPayload);
+            return;
+        }
         onSubmit(payload);
     };
 
@@ -198,8 +231,8 @@ export default function OpenTicketModal({ user, onClose, onSubmit, isSubmittingT
                             <Send className="w-5 h-5" />
                         </span>
                         <div className="min-w-0">
-                            <h2 id="open-ticket-title" className="font-display text-xl font-bold text-ink tracking-tight">แจ้งปัญหาใหม่</h2>
-                            <p className="text-sm text-muted mt-0.5">กรอกรายละเอียดให้ครบ ทีม IT จะได้ดำเนินการได้เร็วขึ้น</p>
+                            <h2 id="open-ticket-title" className="font-display text-xl font-bold text-ink tracking-tight">{editTicket ? 'แก้ไขข้อมูลเคส' : 'แจ้งปัญหาใหม่'}</h2>
+                            <p className="text-sm text-muted mt-0.5">{editTicket ? `${editTicket.req_id} · แก้ไขได้จนกว่า IT จะรับเคส` : 'กรอกรายละเอียดให้ครบ ทีม IT จะได้ดำเนินการได้เร็วขึ้น'}</p>
                         </div>
                     </div>
                     <button type="button" onClick={onClose} aria-label="ปิดหน้าต่าง" className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg text-muted transition-colors hover:bg-paper hover:text-ink">
@@ -268,7 +301,7 @@ export default function OpenTicketModal({ user, onClose, onSubmit, isSubmittingT
                                             ))}
                                         </Select>
                                     </Field>
-                                    <Field id="problemSubtypeId" label="ประเภทย่อย">
+                                    <Field id="problemSubtypeId" label="ประเภทย่อย" hint={!formData.problemTypeId ? 'เลือกประเภทปัญหาหลักก่อน' : subtypes.length === 0 ? 'หมวดนี้ไม่มีประเภทย่อย' : undefined}>
                                         <Select id="problemSubtypeId" name="problemSubtypeId" value={formData.problemSubtypeId} onChange={handleChange} disabled={!formData.problemTypeId || subtypes.length === 0}>
                                             <option value="">เลือกประเภทย่อย</option>
                                             {subtypes.map(s => (
@@ -298,7 +331,7 @@ export default function OpenTicketModal({ user, onClose, onSubmit, isSubmittingT
                                             ))}
                                         </Select>
                                     </Field>
-                                    <Field id="subLocationId" label="สถานที่ย่อย">
+                                    <Field id="subLocationId" label="สถานที่ย่อย" hint={!formData.locationId ? 'เลือกสถานที่หลักก่อน' : subLocations.length === 0 ? 'ที่นี่ไม่มีสถานที่ย่อย' : undefined}>
                                         <Select id="subLocationId" name="subLocationId" value={formData.subLocationId} onChange={handleChange} disabled={!formData.locationId || subLocations.length === 0}>
                                             <option value="">เลือกสถานที่ย่อย</option>
                                             {subLocations.map(s => (
@@ -308,10 +341,20 @@ export default function OpenTicketModal({ user, onClose, onSubmit, isSubmittingT
                                     </Field>
                                 </div>
 
-                                <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                                <label className="flex items-center gap-2 text-xs font-semibold text-ink-soft cursor-pointer">
+                                    <input
+                                        type="checkbox"
+                                        checked={formData.noDevice}
+                                        onChange={(e) => setFormData(prev => ({ ...prev, noDevice: e.target.checked }))}
+                                        className="w-4 h-4 accent-ink"
+                                    />
+                                    ไม่ได้ใช้อุปกรณ์ (แจ้งซ่อมหรือเช็คอย่างเดียว)
+                                </label>
+
+                                <div className={`grid grid-cols-1 sm:grid-cols-3 gap-4 ${formData.noDevice ? 'opacity-50 pointer-events-none' : ''}`}>
                                     <div className="sm:col-span-2">
-                                        <Field id="deviceTypeId" label="ประเภทอุปกรณ์">
-                                            <Select id="deviceTypeId" name="deviceTypeId" value={formData.deviceTypeId} onChange={handleChange}>
+                                        <Field id="deviceTypeId" label="ประเภทอุปกรณ์ (ถ้ามี)" hint={formData.noDevice ? undefined : 'ไม่ได้เกี่ยวกับอุปกรณ์? ติ๊ก "ไม่ได้ใช้อุปกรณ์" ด้านบนได้เลย'}>
+                                            <Select id="deviceTypeId" name="deviceTypeId" value={formData.deviceTypeId} onChange={handleChange} disabled={formData.noDevice}>
                                                 <option value="">เลือกประเภทอุปกรณ์</option>
                                                 {masterData?.deviceTypes.map(d => (
                                                     <option key={d.id} value={d.id}>{d.icon} {d.name}</option>
@@ -320,7 +363,7 @@ export default function OpenTicketModal({ user, onClose, onSubmit, isSubmittingT
                                         </Field>
                                     </div>
                                     <Field id="deviceCount" label="จำนวน">
-                                        <input id="deviceCount" type="number" name="deviceCount" value={formData.deviceCount} onChange={handleChange} min="1" className={inputCls} />
+                                        <input id="deviceCount" type="number" name="deviceCount" value={formData.deviceCount} onChange={handleChange} min="1" disabled={formData.noDevice} className={inputCls} />
                                     </Field>
                                 </div>
 
@@ -371,12 +414,7 @@ export default function OpenTicketModal({ user, onClose, onSubmit, isSubmittingT
 
                             {/* Section 4 */}
                             <Section num="4" title="รายละเอียดเพิ่มเติมและไฟล์แนบ">
-                                <Field id="requirements" label="รายละเอียดเพิ่มเติม" optional>
-                                    <textarea id="requirements" rows="3" name="requirements" value={formData.requirements} onChange={handleChange}
-                                        className={`${inputCls} resize-none`}
-                                        placeholder="เช่น ข้อความที่ขึ้นบนจอ, โปรแกรมที่ใช้, เวลาที่เกิดปัญหา" />
-                                </Field>
-
+                                {!editTicket && (
                                 <div>
                                     <p className="mb-1.5 text-xs font-semibold text-ink-soft">ไฟล์แนบ <span className="font-normal text-muted">(ไม่บังคับ)</span></p>
                                     <div
@@ -448,6 +486,13 @@ export default function OpenTicketModal({ user, onClose, onSubmit, isSubmittingT
                                         )}
                                     </div>
                                 </div>
+                                )}
+
+                                <Field id="requirements" label="รายละเอียดเพิ่มเติม" optional>
+                                    <textarea id="requirements" rows="3" name="requirements" value={formData.requirements} onChange={handleChange}
+                                        className={`${inputCls} resize-none`}
+                                        placeholder="เช่น ข้อความที่ขึ้นบนจอ, โปรแกรมที่ใช้, เวลาที่เกิดปัญหา" />
+                                </Field>
                             </Section>
                         </div>
 
@@ -471,7 +516,7 @@ export default function OpenTicketModal({ user, onClose, onSubmit, isSubmittingT
                                     {isSubmittingTicket ? (
                                         <><Loader2 className="w-4 h-4 animate-spin" /> กำลังส่ง...</>
                                     ) : (
-                                        <><Send className="w-4 h-4" /> ส่งแจ้งซ่อม</>
+                                        <><Send className="w-4 h-4" /> {editTicket ? 'บันทึกการแก้ไข' : 'ส่งแจ้งปัญหา'}</>
                                     )}
                                 </button>
                             </div>

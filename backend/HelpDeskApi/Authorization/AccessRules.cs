@@ -14,6 +14,7 @@ public static class AccessRules
     public const string PermUsersManage = "users.manage";
     public const string PermLogsView = "logs.view";
     public const string PermTicketsManage = "tickets.manage";
+    public const string PermTicketsCorrect = "tickets.correct";
 
     public const string ItStaffCostCenter = "7510";
 
@@ -37,7 +38,7 @@ public static class AccessRules
     /// <summary>สิทธิ์ของแต่ละบทบาท</summary>
     public static List<string> PermissionsFor(string? role) => role switch
     {
-        RoleAdmin => new List<string> { PermMasterEdit, PermUsersManage, PermLogsView, PermTicketsManage },
+        RoleAdmin => new List<string> { PermMasterEdit, PermUsersManage, PermLogsView, PermTicketsManage, PermTicketsCorrect },
         RoleItStaff => new List<string> { PermTicketsManage },
         _ => new List<string>()
     };

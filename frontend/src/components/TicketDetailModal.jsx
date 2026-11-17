@@ -2,11 +2,12 @@ import React, { useState, useEffect } from 'react';
 import {
   X, Laptop, Clock, MapPin, CheckCircle, CheckCircle2, Paperclip, User, AlertTriangle, Circle, MinusCircle,
   MessageSquare, Inbox, XCircle, Shuffle, UserPlus, RefreshCw, PauseCircle, Wrench, Ban, Phone, Smartphone,
-  ShieldCheck, Users, ListChecks, MessagesSquare, History, FileText, Package
+  ShieldCheck, Users, ListChecks, MessagesSquare, History, FileText, Package, Pencil
 } from 'lucide-react';
 import { API_BASE } from '../config/api';
 import StatusBadge from './StatusBadge';
 import EmployeeAvatar from './EmployeeAvatar';
+import OpenTicketModal from './OpenTicketModal';
 import { spotlightOnlyProps } from '../utils/effects';
 import {
   getActionLabel, getActionDot, getPriorityLabel, getPriorityPill, getStatusDot, translateHistoryDetail
@@ -28,8 +29,16 @@ export default function TicketDetailModal({
   actions
 }) {
   const [showHelperPanel, setShowHelperPanel] = useState(false);
+  const [previewPhoto, setPreviewPhoto] = useState(null); // full-size closing photo shown in a modal
   const [itStaffList, setItStaffList] = useState([]);
   const [assignPanelMode, setAssignPanelMode] = useState(null); // 'assign' | 'reassign' | null
+  // Requester edit (own ticket, status Open only)
+  const [editOpen, setEditOpen] = useState(false);
+  const [editSaving, setEditSaving] = useState(false);
+  useEffect(() => { setEditOpen(false); }, [ticket?.id]);
+  // Admin correction of the problem type (permission tickets.correct)
+  const [correctOpen, setCorrectOpen] = useState(false);
+  useEffect(() => { setCorrectOpen(false); }, [ticket?.id]);
 
   useEffect(() => {
     if ((showHelperPanel || assignPanelMode) && itStaffList.length === 0) {
@@ -69,26 +78,44 @@ export default function TicketDetailModal({
   const inProgressMine = isITStaff && ticket?.status === 'In Progress' && isMine;
   const canReject = isITStaff && ticket?.status !== 'Closed' && ticket?.status !== 'Rejected' && (!ticket?.empCode_assigned || isMine);
   const canCancelOwn = !isITStaff && ticket?.empCode_created === user?.empcode && ticket?.status === 'Open';
+  const canEditOwn = !readOnly && ticket?.empCode_created === user?.empcode && ticket?.status === 'Open';
+  const canAdminCorrect = !readOnly && ticket?.status !== 'Cancelled' && Array.isArray(user?.permissions) && user.permissions.includes('tickets.correct');
   const hasAnyAction = canComment
     || (isITStaff && ticket?.status === 'Open')
     || inProgressMine
     || (isITStaff && ticket?.status === 'On Hold' && isMine)
     || canReject
-    || canCancelOwn;
+    || canCancelOwn
+    || canEditOwn
+    || canAdminCorrect;
+
+  const openEdit = () => setEditOpen(true);
+  const saveEdit = async (payload) => {
+    setEditSaving(true);
+    const ok = await actions.handleRequesterEdit(payload);
+    setEditSaving(false);
+    if (ok) setEditOpen(false);
+  };
   const deviceColor = getDeviceTypeColor(ticket.request_type);
 
   // ---- Safety check ----
+  // Each answer is 'ok' | 'not_ok' | 'na' (ไม่เกี่ยวข้อง), or null for legacy/unrecorded
   const safetyItems = [
-    { ok: ticket.safety_plug_ok, label: 'ปลั๊กไฟ' },
-    { ok: ticket.safety_cable_ok, label: 'สายไฟ' },
-    { ok: ticket.safety_area_ok, label: 'พื้นที่ปฏิบัติงาน' },
+    { value: ticket.safety_plug_ok, label: 'ปลั๊กไฟ' },
+    { value: ticket.safety_cable_ok, label: 'สายไฟ' },
+    { value: ticket.safety_area_ok, label: 'พื้นที่ปฏิบัติงาน' },
   ];
-  const hasSafetyData = safetyItems.some((c) => c.ok);
+  const safetyAnswerStyle = {
+    ok: { box: 'border-teal-200 bg-teal-50', text: 'text-teal-900', sub: 'OK', icon: <CheckCircle className="h-4 w-4 shrink-0 text-teal-700" /> },
+    not_ok: { box: 'border-rose-200 bg-rose-50', text: 'text-rose-900', sub: 'ไม่ OK', icon: <XCircle className="h-4 w-4 shrink-0 text-rose-600" /> },
+    na: { box: 'border-line bg-paper', text: 'text-slate-600', sub: 'ไม่เกี่ยวข้อง', icon: <MinusCircle className="h-4 w-4 shrink-0 text-slate-400" /> },
+  };
+  const hasSafetyData = safetyItems.some((c) => c.value);
   const isFinished = ['Closed', 'Rejected', 'Cancelled'].includes(ticket.status);
   const safetyState = hasSafetyData ? 'done' : isFinished ? 'legacy' : 'pending';
   const safetyHead = {
     done: { tone: 'border-teal-200', icon: <CheckCircle className="w-5 h-5 text-teal-700" />, text: 'ตรวจครบทั้ง 3 ข้อแล้ว', sub: ticket.safety_checked_at ? `เมื่อ ${formatThaiDateTime(ticket.safety_checked_at)}` : null },
-    pending: { tone: 'border-amber-200', icon: <AlertTriangle className="w-5 h-5 text-amber-600" />, text: 'ยังไม่ได้ตรวจ', sub: 'ต้องติ๊กครบทั้ง 3 ข้อก่อนปิดเคส' },
+    pending: { tone: 'border-amber-200', icon: <AlertTriangle className="w-5 h-5 text-amber-600" />, text: 'ยังไม่ได้ตรวจ', sub: 'ต้องเลือกผลครบทั้ง 3 ข้อก่อนปิดเคส' },
     legacy: { tone: 'border-line', icon: <MinusCircle className="w-5 h-5 text-muted" />, text: 'ไม่มีข้อมูล', sub: 'เคสนี้จบก่อนที่ระบบจะมีการตรวจความปลอดภัย' },
   }[safetyState];
 
@@ -230,7 +257,7 @@ export default function TicketDetailModal({
                 {/* Work info */}
                 <Card accent="blue" icon={<ListChecks className="w-4 h-4" />} title="ข้อมูลงาน">
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                    <InfoTile icon={<Laptop className="w-4 h-4" />} label="อุปกรณ์" value={`${ticket.device_count || 1} × ${ticket.device_type || '-'}`} />
+                    <InfoTile icon={<Laptop className="w-4 h-4" />} label="อุปกรณ์" value={ticket.device_count === 0 ? 'ไม่ได้ใช้อุปกรณ์' : `${ticket.device_count || 1} × ${ticket.device_type || '-'}`} />
                     <InfoTile icon={<Clock className="w-4 h-4" />} label="กำหนดเสร็จ" value={ticket.target_date ? formatDateShort(ticket.target_date) : '-'} />
                     <InfoTile icon={<Phone className="w-4 h-4" />} label="เบอร์ภายใน" value={ticket.phone_internal || '-'} />
                     <InfoTile icon={<Smartphone className="w-4 h-4" />} label="เบอร์มือถือ" value={ticket.phone_personal || '-'} />
@@ -309,9 +336,9 @@ export default function TicketDetailModal({
                               {closingPhotos.map((url) => {
                                 const href = `${API_BASE.replace('/api', '')}${url}`;
                                 return (
-                                  <a key={url} href={href} target="_blank" rel="noreferrer" className="block">
+                                  <button key={url} type="button" onClick={() => setPreviewPhoto(href)} className="block cursor-zoom-in rounded-lg focus-visible:ring-4 focus-visible:ring-ink/20 focus-visible:outline-none" aria-label="ดูรูปหลังแก้ไขขนาดเต็ม">
                                     <img src={href} alt="รูปหลังแก้ไข" className="h-24 w-full rounded-lg border border-line object-cover" />
-                                  </a>
+                                  </button>
                                 );
                               })}
                             </div>
@@ -332,19 +359,22 @@ export default function TicketDetailModal({
                     </div>
                   </div>
                   <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-                    {safetyItems.map((c, idx) => (
-                      <div
-                        key={c.label}
-                        className={`flex items-center gap-2 rounded-lg border px-3 py-2.5 ${c.ok ? 'border-teal-200 bg-teal-50' : 'border-line bg-paper'}`}
-                      >
-                        {c.ok
-                          ? <CheckCircle className="h-4 w-4 shrink-0 text-teal-700" />
-                          : safetyState === 'pending'
-                            ? <Circle className="h-4 w-4 shrink-0 text-amber-500" />
-                            : <MinusCircle className="h-4 w-4 shrink-0 text-slate-400" />}
-                        <span className={`text-xs font-semibold ${c.ok ? 'text-teal-900' : 'text-slate-600'}`}>{idx + 1}. {c.label}</span>
-                      </div>
-                    ))}
+                    {safetyItems.map((c, idx) => {
+                      const style = safetyAnswerStyle[c.value];
+                      const pendingStyle = safetyState === 'pending'
+                        ? { box: 'border-line bg-paper', text: 'text-slate-600', sub: 'ยังไม่ได้เลือก', icon: <Circle className="h-4 w-4 shrink-0 text-amber-500" /> }
+                        : { box: 'border-line bg-paper', text: 'text-slate-600', sub: 'ไม่มีข้อมูล', icon: <MinusCircle className="h-4 w-4 shrink-0 text-slate-400" /> };
+                      const s = style || pendingStyle;
+                      return (
+                        <div key={c.label} className={`flex items-center gap-2 rounded-lg border px-3 py-2.5 ${s.box}`}>
+                          {s.icon}
+                          <div className="min-w-0">
+                            <p className={`text-xs font-semibold ${s.text}`}>{idx + 1}. {c.label}</p>
+                            <p className="text-[11px] text-slate-500">{s.sub}</p>
+                          </div>
+                        </div>
+                      );
+                    })}
                   </div>
                 </Card>
 
@@ -502,6 +532,16 @@ export default function TicketDetailModal({
                       ปฏิเสธเคส
                     </SecondaryButton>
                   )}
+                  {canEditOwn && (
+                    <SecondaryButton onClick={openEdit} icon={<Pencil className="w-4 h-4" />}>
+                      แก้ไขข้อมูล
+                    </SecondaryButton>
+                  )}
+                  {canAdminCorrect && (
+                    <SecondaryButton onClick={() => setCorrectOpen(true)} icon={<Pencil className="w-4 h-4" />}>
+                      แก้ไขประเภท (ผู้ดูแล)
+                    </SecondaryButton>
+                  )}
                   {canCancelOwn && (
                     <SecondaryButton tone="rose" onClick={() => openConfirm({
                       title: 'ยืนยันยกเลิกคำขอ',
@@ -519,8 +559,26 @@ export default function TicketDetailModal({
         </div>
       </div>
 
-      {/* Helper panel */}
-      {showHelperPanel && (
+      {/* Requester edit: reuses the request form, prefilled from this ticket */}
+      {editOpen && (
+        <OpenTicketModal
+          editTicket={ticket}
+          user={user}
+          onClose={() => { if (!editSaving) setEditOpen(false); }}
+          onSubmit={saveEdit}
+          isSubmittingTicket={editSaving}
+        />
+      )}
+
+      {correctOpen && (
+        <AdminCorrectModal
+          ticket={ticket}
+          onClose={() => setCorrectOpen(false)}
+          onSaved={() => { setCorrectOpen(false); actions.fetchTicketDetails?.(ticket.id); }}
+        />
+      )}
+
+      {/* Helper panel */}      {showHelperPanel && (
         <PickerModal
           title="เพิ่มผู้ช่วยเหลือ"
           onClose={() => setShowHelperPanel(false)}
@@ -550,6 +608,35 @@ export default function TicketDetailModal({
             });
           }}
         />
+      )}
+
+      {/* Full-size view of a closing photo (opens in place, not in a new tab) */}
+      {previewPhoto && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="รูปหลังแก้ไข"
+          className="fixed inset-0 z-[120] flex items-center justify-center bg-slate-950/80 p-4 backdrop-blur-sm"
+          onClick={() => setPreviewPhoto(null)}
+          onKeyDown={(e) => { if (e.key === 'Escape') setPreviewPhoto(null); }}
+          tabIndex={-1}
+          ref={(el) => el?.focus()}
+        >
+          <button
+            type="button"
+            onClick={() => setPreviewPhoto(null)}
+            aria-label="ปิด"
+            className="absolute right-4 top-4 rounded-lg bg-surface/90 p-2 text-ink shadow-soft hover:bg-surface"
+          >
+            <X className="h-5 w-5" />
+          </button>
+          <img
+            src={previewPhoto}
+            alt="รูปหลังแก้ไข"
+            onClick={(e) => e.stopPropagation()}
+            className="max-h-[88vh] max-w-full rounded-lg bg-surface object-contain shadow-2xl"
+          />
+        </div>
       )}
     </>
   );
@@ -652,6 +739,103 @@ function SecondaryButton({ onClick, icon, tone = 'default', children }) {
       {icon}
       {children}
     </button>
+  );
+}
+
+// Admin fixes the problem type of a ticket the requester picked wrongly. The reason is saved to the history.
+function AdminCorrectModal({ ticket, onClose, onSaved }) {
+  const [master, setMaster] = useState(null);
+  const [typeId, setTypeId] = useState(String(ticket.problem_type_id ?? ''));
+  const [subtypeId, setSubtypeId] = useState(String(ticket.problem_subtype_id ?? ''));
+  const [reason, setReason] = useState('');
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState('');
+
+  useEffect(() => {
+    fetch(`${API_BASE}/master/all`, { headers: { Authorization: `Bearer ${localStorage.getItem('authToken')}` } })
+      .then(r => r.json())
+      .then(d => { if (d.success) setMaster(d.data); })
+      .catch(console.error);
+  }, []);
+
+  const types = master?.problemTypes ?? [];
+  const subtypes = (master?.problemSubtypes ?? []).filter(s => String(s.type_id) === typeId);
+  const type = types.find(t => String(t.id) === typeId);
+  const subtype = subtypes.find(s => String(s.id) === subtypeId);
+  const changed = typeId !== String(ticket.problem_type_id ?? '') || subtypeId !== String(ticket.problem_subtype_id ?? '');
+  const canSave = changed && !!type && reason.trim().length >= 5 && !saving;
+
+  const save = async () => {
+    setSaving(true);
+    setError('');
+    try {
+      const res = await fetch(`${API_BASE}/tickets/${ticket.id}/admin-correct`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${localStorage.getItem('authToken')}` },
+        body: JSON.stringify({
+          problem_type_id: type.id,
+          problem_type_name: type.name,
+          problem_subtype_id: subtype?.id ?? null,
+          problem_subtype_name: subtype?.name ?? '',
+          reason: reason.trim(),
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.success) throw new Error(data.message || 'บันทึกไม่สำเร็จ');
+      onSaved();
+    } catch (e) {
+      setError(e.message || 'บันทึกไม่สำเร็จ');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const selectClass = 'w-full rounded-lg border border-line bg-paper p-2.5 text-sm text-slate-900 focus:border-ink focus:outline-none';
+
+  return (
+    <div className="fixed inset-0 z-[70] flex items-center justify-center p-4 font-sans">
+      <div className="absolute inset-0 bg-black/40 backdrop-blur-sm" onClick={saving ? undefined : onClose} />
+      <div role="dialog" aria-modal="true" aria-label="แก้ไขประเภทปัญหา" className="relative z-[75] w-full max-w-md rounded-lg border border-line bg-surface p-5 shadow-lift">
+        <div className="mb-4 border-b border-line pb-3">
+          <h3 className="font-display text-base font-semibold text-slate-900">แก้ไขประเภทปัญหา</h3>
+          <p className="mt-0.5 text-[11px] text-slate-500">{ticket.req_id} · การแก้ไขจะถูกบันทึกในประวัติเคส</p>
+        </div>
+
+        <div className="space-y-4">
+          <div>
+            <label htmlFor="correct-type" className="mb-1.5 block text-xs font-bold text-slate-700">ประเภทปัญหา <span className="text-rose-500">*</span></label>
+            <select id="correct-type" className={selectClass} value={typeId} disabled={!master}
+              onChange={(e) => { setTypeId(e.target.value); setSubtypeId(''); }}>
+              <option value="">{master ? 'เลือกประเภทปัญหา' : 'กำลังโหลด...'}</option>
+              {types.map(t => <option key={t.id} value={String(t.id)}>{t.name}</option>)}
+            </select>
+          </div>
+          <div>
+            <label htmlFor="correct-subtype" className="mb-1.5 block text-xs font-bold text-slate-700">ประเภทย่อย</label>
+            <select id="correct-subtype" className={selectClass} value={subtypeId} disabled={!typeId || subtypes.length === 0}
+              onChange={(e) => setSubtypeId(e.target.value)}>
+              <option value="">{!typeId ? 'เลือกประเภทปัญหาก่อน' : subtypes.length === 0 ? 'ไม่มีประเภทย่อย' : 'ไม่ระบุ'}</option>
+              {subtypes.map(s => <option key={s.id} value={String(s.id)}>{s.name}</option>)}
+            </select>
+          </div>
+          <div>
+            <label htmlFor="correct-reason" className="mb-1.5 block text-xs font-bold text-slate-700">เหตุผลในการแก้ไข <span className="text-rose-500">*</span></label>
+            <textarea id="correct-reason" rows="3" value={reason} onChange={(e) => setReason(e.target.value)}
+              placeholder="เช่น ผู้แจ้งเลือกประเภทผิด ควรเป็นเรื่องเครือข่าย"
+              className="w-full resize-none rounded-lg border border-line bg-paper p-3 text-sm text-slate-900 focus:border-ink focus:outline-none" />
+            <p className="mt-1 text-[11px] text-slate-500">อย่างน้อย 5 ตัวอักษร</p>
+          </div>
+          {error && <p role="alert" className="text-xs font-semibold text-rose-700">{error}</p>}
+        </div>
+
+        <div className="mt-5 flex justify-end gap-3 border-t border-line pt-4">
+          <button type="button" onClick={onClose} disabled={saving} className="rounded-lg border border-line bg-surface px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-paper disabled:opacity-50">ยกเลิก</button>
+          <button type="button" onClick={save} disabled={!canSave} className="rounded-lg bg-ink px-5 py-2 text-sm font-semibold text-white hover:bg-ink-soft disabled:opacity-50">
+            {saving ? 'กำลังบันทึก...' : 'บันทึก'}
+          </button>
+        </div>
+      </div>
+    </div>
   );
 }
 

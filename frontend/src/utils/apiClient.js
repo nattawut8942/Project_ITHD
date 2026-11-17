@@ -64,6 +64,9 @@ export const ticketAPI = {
     // Update ticket (IT Staff only)
     updateTicket: (ticketId, updateData) => apiClient.put(`/tickets/${ticketId}`, updateData),
 
+    // Requester corrects their own ticket while it is still Open
+    requesterEditTicket: (ticketId, data) => apiClient.put(`/tickets/${ticketId}/requester-edit`, data),
+
     // Delete ticket (IT Staff only)
     deleteTicket: (ticketId) => apiClient.delete(`/tickets/${ticketId}`),
 

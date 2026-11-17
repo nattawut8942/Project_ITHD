@@ -5,7 +5,7 @@ import * as signalR from "@microsoft/signalr";
 import { ResponsiveContainer, BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip as RechartsTooltip } from 'recharts';
 import Sidebar from '../components/Sidebar';
 import MobileNavbar from '../components/MobileNavbar';
-import { Clock, CheckCircle, AlertTriangle, Plus, ChevronRight, MapPin, User, Monitor, Wifi, Key, Package, ArrowUpRight, LoaderCircle, Inbox, PauseCircle, Wrench, Sun, Moon, Sparkles } from 'lucide-react';
+import { Clock, CheckCircle, AlertTriangle, Plus, ChevronRight, MapPin, User, Monitor, Wifi, Key, Package, ArrowUpRight, LoaderCircle, Inbox, PauseCircle, Wrench, Sun, Moon, Sparkles, BookOpen } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { API_BASE } from '../config/api';
 import StatusBadge from '../components/StatusBadge';
@@ -251,7 +251,7 @@ export default function DashboardPage() {
     const counts = {};
     source.forEach(r => {
       const dt = r.device_type || 'Unknown';
-      counts[dt] = (counts[dt] || 0) + (parseInt(r.device_count, 10) || 1);
+      counts[dt] = (counts[dt] || 0) + (Number.isFinite(parseInt(r.device_count, 10)) ? parseInt(r.device_count, 10) : 1);
     });
     return Object.keys(counts).map(key => ({ name: key, value: counts[key] })).sort((a, b) => b.value - a.value).slice(0, 5);
   }, [requests, userScopeTickets, isITStaff]);
@@ -451,7 +451,18 @@ export default function DashboardPage() {
                 <p className="mt-1 text-sm text-muted">{heroLine} · {headerNote}</p>
               </div>
 
-              {!isITStaff && (
+              <div className="flex flex-wrap items-center gap-3">
+                {/* User manual: PDF in the public folder, opens in a new tab */}
+                <a
+                  href={`${import.meta.env.BASE_URL}manual/user-manual.pdf`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex min-h-[40px] items-center gap-1.5 whitespace-nowrap rounded-lg border border-line bg-surface px-3.5 text-sm font-semibold text-ink-soft shadow-soft transition-colors hover:bg-paper hover:text-ink focus:outline-none focus-visible:ring-4 focus-visible:ring-blue-600/40 focus-visible:border-blue-600 focus-visible:text-ink"
+                >
+                  <BookOpen className="h-4 w-4" aria-hidden="true" /> คู่มือการใช้งาน
+                </a>
+
+                {!isITStaff && (
                 <div role="group" aria-label="เลือกมุมมอง" className="inline-flex rounded-lg border border-line bg-surface p-1">
                   {[
                     { id: 'mine', label: 'ของฉัน', count: ownTickets.length },
@@ -468,7 +479,8 @@ export default function DashboardPage() {
                     </button>
                   ))}
                 </div>
-              )}
+                )}
+              </div>
             </header>
 
             {/* Status cards: click one to filter the list below */}

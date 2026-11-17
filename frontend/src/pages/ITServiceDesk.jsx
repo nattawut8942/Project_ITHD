@@ -10,16 +10,25 @@ import {
   User, LayoutDashboard, Settings, MapPin, LoaderCircle, Loader,
   Paperclip, Wrench, Laptop, Briefcase, Calendar, Info,
   ChevronRight, ArrowRight, Grid, List, AlertTriangle, Ticket,
-  Inbox, Sparkles
+  Inbox, Sparkles, Zap, Flame, UserPlus, ChevronDown
 } from 'lucide-react';
-import { getDeviceTypeColor, getColorGradient, getRequestTypeIcon, formatDateShort, formatThaiDateTime, getStatusStyle, getStatusLabel as displayStatusLabel } from '../utils/styleHelpers';
+import EmployeeAvatar from '../components/EmployeeAvatar';
+import { createPortal } from 'react-dom';
+import { getDeviceTypeColor, getColorGradient, getRequestTypeIcon, formatDateShort, formatThaiDateTime, getStatusStyle, getStatusLabel as displayStatusLabel, getPriorityLabel } from '../utils/styleHelpers';
+
+// ไอคอนความเร่งด่วน ใช้ชุดเดียวกับตัวเลือกในฟอร์มแจ้งปัญหา
+const PRIORITY_ICONS = { Normal: Clock, Medium: Zap, High: Flame, Critical: AlertTriangle };
+const renderPriorityIcon = (priority) => {
+  const Icon = PRIORITY_ICONS[priority];
+  return Icon ? <Icon className="w-3 h-3" aria-hidden="true" /> : null;
+};
 import StatusBadge from '../components/StatusBadge';
 import Sparkline from '../components/Sparkline';
 import { SkeletonRows } from '../components/Skeleton';
 import { spotlightProps } from '../utils/effects';
 import { dailyCounts } from '../utils/trends';
 import { playChime, isSoundOn, setSoundOn } from '../utils/notify';
-import { Volume2, VolumeX } from 'lucide-react';
+import { Volume2, VolumeX, BookOpen } from 'lucide-react';
 import OpenTicketModal from '../components/OpenTicketModal';
 import TicketDetailModal from '../components/TicketDetailModal';
 import ConfirmModal from '../components/ConfirmModal';
@@ -27,13 +36,23 @@ import ToastNotification from '../components/ToastNotification';
 import MobileNavbar from '../components/MobileNavbar';
 import { API_BASE } from '../config/api';
 
-// ✅ Safety checklist ที่ IT ต้องยืนยันก่อนปิดเคส (ต้องครบทั้ง 3 ข้อ)
+// ✅ Safety checklist ที่ IT ต้องเลือกผลก่อนปิดเคส (ต้องตอบครบทั้ง 3 ข้อ)
 const SAFETY_CHECK_ITEMS = [
-  { key: 'plug', label: 'ปลั๊กไฟ OK', hint: 'ปลั๊ก/เต้ารับไม่ชำรุด เสียบแน่น ไม่มีรอยไหม้' },
-  { key: 'cable', label: 'สายไฟ OK', hint: 'สายไฟไม่ชำรุด ไม่มีรอยฉีกขาด จัดเก็บเรียบร้อย' },
-  { key: 'area', label: 'พื้นที่ปฏิบัติงาน OK', hint: 'เก็บอุปกรณ์/เครื่องมือ พื้นที่สะอาดปลอดภัย' },
+  { key: 'plug', label: 'ปลั๊กไฟ', hint: 'ปลั๊ก/เต้ารับไม่ชำรุด เสียบแน่น ไม่มีรอยไหม้' },
+  { key: 'cable', label: 'สายไฟ', hint: 'สายไฟไม่ชำรุด ไม่มีรอยฉีกขาด จัดเก็บเรียบร้อย' },
+  { key: 'area', label: 'พื้นที่ปฏิบัติงาน', hint: 'เก็บอุปกรณ์/เครื่องมือ พื้นที่สะอาดปลอดภัย' },
 ];
+// ค่าที่เลือกได้ของแต่ละข้อ (value ต้องตรงกับที่ backend รับ)
+const SAFETY_OPTIONS = [
+  { value: 'ok', label: 'OK', active: 'bg-emerald-600 text-white border-emerald-600' },
+  { value: 'not_ok', label: 'ไม่ OK', active: 'bg-rose-600 text-white border-rose-600' },
+  { value: 'na', label: 'ไม่เกี่ยวข้อง', active: 'bg-slate-500 text-white border-slate-500' },
+];
+const SAFETY_VALUE_TEXT = { ok: 'OK', not_ok: 'ไม่ OK', na: 'ไม่เกี่ยวข้อง' };
 import { useLocation, useNavigate } from 'react-router-dom';
+
+// Unique id per stock line so each asset (and each consumable line) can be removed or retried on its own
+const newLineId = () => `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
 
 const STOCK_HOST = 'http://dciweb.dci.daikin.co.jp:3002';
 
@@ -89,8 +108,48 @@ export default function ITServiceDesk() {
   const [rootCause, setRootCause] = useState('');
   const [solution, setSolution] = useState('');
   // Safety checklist - ต้องติ๊กครบทั้ง 3 ข้อก่อนปิดเคส
-  const [safetyChecks, setSafetyChecks] = useState({ plug: false, cable: false, area: false });
-  const allSafetyChecked = safetyChecks.plug && safetyChecks.cable && safetyChecks.area;
+  // แต่ละข้อเก็บค่า 'ok' | 'not_ok' | 'na' หรือ null ถ้ายังไม่ได้เลือก
+  const [safetyChecks, setSafetyChecks] = useState({ plug: null, cable: null, area: null });
+  const allSafetyChecked = SAFETY_CHECK_ITEMS.every(i => safetyChecks[i.key] != null);
+
+  // ผู้ช่วยในเคส: เลือกตอนปิดเคส และเพิ่มให้ก่อนปิดเคส (หลังปิดแล้วเพิ่มไม่ได้)
+  const [itStaffOptions, setItStaffOptions] = useState([]);
+  const [closeHelpers, setCloseHelpers] = useState([]); // empCode[]
+  const [helperOpen, setHelperOpen] = useState(false);
+  // dropdown ของผู้ช่วยแสดงผ่าน portal ที่ <body> จึงลอยอยู่เหนือ modal และไม่ดันเลย์เอาต์
+  const helperBtnRef = useRef(null);
+  const helperPanelRef = useRef(null);
+  const [helperPos, setHelperPos] = useState(null);
+  const measureHelper = () => {
+    const r = helperBtnRef.current?.getBoundingClientRect();
+    if (r) setHelperPos({ top: r.bottom + 6, left: r.left, width: r.width });
+  };
+  useEffect(() => {
+    if (!helperOpen) return;
+    measureHelper();
+    const onDown = (e) => {
+      if (helperBtnRef.current?.contains(e.target) || helperPanelRef.current?.contains(e.target)) return;
+      setHelperOpen(false);
+    };
+    window.addEventListener('scroll', measureHelper, true);
+    window.addEventListener('resize', measureHelper);
+    document.addEventListener('mousedown', onDown);
+    return () => {
+      window.removeEventListener('scroll', measureHelper, true);
+      window.removeEventListener('resize', measureHelper);
+      document.removeEventListener('mousedown', onDown);
+    };
+  }, [helperOpen]);
+  const helperCandidates = itStaffOptions.filter(s => s.empCode !== selectedTicket?.empCode_assigned && !selectedTicket?.helpers?.some(h => h.empCode === s.empCode));
+  useEffect(() => {
+    if (!(commentModalOpen && commentMode === 'close') || itStaffOptions.length > 0) return;
+    fetch(`${API_BASE}/master/it-staff`, {
+      headers: { Authorization: `Bearer ${localStorage.getItem('authToken')}` }
+    })
+      .then(r => r.json())
+      .then(d => { if (d.success) setItStaffOptions(d.data); })
+      .catch(console.error);
+  }, [commentModalOpen, commentMode, itStaffOptions.length]);
 
   // Optional photos attached when closing a ticket (max 3, images only, 5MB each)
   const CLOSING_MAX_PHOTOS = 3;
@@ -445,36 +504,48 @@ export default function ITServiceDesk() {
       setAssetCodeInput('');
       return;
     }
+    // Consumables merge by product; each Asset is its own line (one S/N each).
     setSelectedStockItems(prev => {
-      const existing = prev.find(i => i.productId === product.ProductID);
+      const existing = prev.find(i => i.productId === product.ProductID && i.deviceType !== 'Asset');
       if (existing) {
-        return prev.map(i => i.productId === product.ProductID ? { ...i, qty: i.qty + 1 } : i);
+        return prev.map(i => i.lineId === existing.lineId ? { ...i, qty: i.qty + 1 } : i);
       }
-      return [...prev, { productId: product.ProductID, productName: product.ProductName, qty: 1, deviceType: product.DeviceType }];
+      return [...prev, { lineId: newLineId(), productId: product.ProductID, productName: product.ProductName, qty: 1, deviceType: product.DeviceType }];
     });
     showNotification(`เพิ่ม ${product.ProductName} แล้ว`, 'success');
   };
 
   const confirmAddAssetItem = () => {
     if (!assetSerialInput.trim() || !assetCodeInput.trim()) return;
+    const serial = assetSerialInput.trim();
+    const code = assetCodeInput.trim();
+    if (selectedStockItems.some(i => i.deviceType === 'Asset' && (i.serialNumber === serial || i.fixedAssetCode === code))) {
+      showNotification('S/N หรือรหัสทรัพย์สินนี้ถูกเพิ่มในเคสนี้แล้ว', 'error');
+      return;
+    }
     setSelectedStockItems(prev => [...prev, {
+      lineId: newLineId(),
       productId: assetPickerProduct.ProductID,
       productName: assetPickerProduct.ProductName,
       qty: 1,
       deviceType: 'Asset',
-      serialNumber: assetSerialInput.trim(),
-      fixedAssetCode: assetCodeInput.trim()
+      serialNumber: serial,
+      fixedAssetCode: code
     }]);
     setAssetPickerProduct(null); setAssetSerialInput(''); setAssetCodeInput('');
   };
 
-  const updateStockItemQty = (productId, qty) => {
-    setSelectedStockItems(prev => prev.map(i => i.productId === productId ? { ...i, qty: Math.max(1, qty) } : i));
+  const updateStockItemQty = (lineId, qty) => {
+    setSelectedStockItems(prev => prev.map(i => i.lineId === lineId ? { ...i, qty: Math.max(1, qty) } : i));
   };
 
-  const removeStockItem = (productId) => {
-    setSelectedStockItems(prev => prev.filter(i => i.productId !== productId));
+  const removeStockItem = (lineId) => {
+    setSelectedStockItems(prev => prev.filter(i => i.lineId !== lineId));
   };
+
+  // How many of a product are already in this close (assets count each unit)
+  const addedCountFor = (productId) =>
+    selectedStockItems.filter(i => i.productId === productId).reduce((sum, i) => sum + i.qty, 0);
 
   const executePendingAction = async () => {
     if (!pendingAction?.onConfirm || isProcessingRef.current) return;
@@ -530,6 +601,20 @@ export default function ITServiceDesk() {
       return;
     }
 
+    // ผู้ช่วยที่เลือกไว้: เพิ่มก่อนปิดเคส (ที่ที่เพิ่มสำเร็จจะถูกเอาออกจากรายการ จึงลองใหม่ได้โดยไม่เพิ่มซ้ำ)
+    if (commentMode === 'close' && closeHelpers.length > 0) {
+      for (const empCode of [...closeHelpers]) {
+        try {
+          await ticketAPI.addHelper(selectedTicket.id, empCode);
+          setCloseHelpers(prev => prev.filter(c => c !== empCode));
+        } catch (err) {
+          console.error('Add helper before close failed:', err);
+          showNotification('เพิ่มผู้ช่วยไม่สำเร็จ ยังไม่ได้ปิดเคส กรุณาลองใหม่', 'error');
+          return;
+        }
+      }
+    }
+
     // Optional closing photos: upload first, then send the URLs with the close request
     let closingImageUrls = [];
     if (commentMode === 'close' && closingFiles.length > 0) {
@@ -569,6 +654,7 @@ export default function ITServiceDesk() {
         safety_cable_ok: safetyChecks.cable,
         safetyAreaOk: safetyChecks.area,
         safety_area_ok: safetyChecks.area,
+        // ค่าเป็น 'ok' | 'not_ok' | 'na' (ดูด้านบน)
         closing_images: closingImageUrls
       }
       : commentMode === 'hold' ? { 
@@ -584,14 +670,20 @@ export default function ITServiceDesk() {
       await ticketAPI.updateTicket(selectedTicket.id, updatePayload);
       showNotification(commentMode === 'close' ? 'ปิดเคสสำเร็จ' : commentMode === 'reject' ? 'Ticket rejected' : 'Comment added', 'success');
       setCommentModalOpen(false); setCommentText(''); setRootCause(''); setSolution(''); setHoldReason(''); setExpectedAt('');
-      setSafetyChecks({ plug: false, cable: false, area: false });
+      setSafetyChecks({ plug: null, cable: null, area: null });
       setClosingFiles([]); setClosingMessage('');
       setSelectedStockItems([]); closeStockPicker();
+      setCloseHelpers([]);
 
       setCommentMode('comment'); setSelectedTicket(null); fetchRequests();
     } catch (err) {
       // 💡 จุดสังเกต: ถ้าพังอีก มันจะแจ้งข้อความ Error จาก Backend ออกมาที่หน้าจอ (Toast) 
       const msg = err.response?.data?.message || 'Failed to save';
+      // Lines the Stock system already withdrew are dropped from the list, so a retry only sends what is left
+      const withdrawn = err.response?.data?.withdrawn;
+      if (Array.isArray(withdrawn) && withdrawn.length > 0) {
+        setSelectedStockItems(prev => prev.filter(i => !withdrawn.includes(i.lineId)));
+      }
       showNotification(msg, 'error');
       console.error("Save Comment Error:", err.response || err);
     }
@@ -600,7 +692,9 @@ export default function ITServiceDesk() {
     setCommentMode(mode); setCommentText(''); setCommentModalOpen(true);
     if (mode === 'close') {
       setSelectedStockItems([]); closeStockPicker();
-      setSafetyChecks({ plug: false, cable: false, area: false });
+      setSafetyChecks({ plug: null, cable: null, area: null });
+      setCloseHelpers([]);
+      setHelperOpen(false);
     }
   };
 
@@ -678,6 +772,20 @@ export default function ITServiceDesk() {
       showNotification('ยกเลิก Ticket เรียบร้อย', 'success');
       setSelectedTicket(null); fetchRequests();
     } catch (err) { showNotification('ไม่สามารถยกเลิก Ticket ได้', 'error'); }
+  };
+
+  // Requester edits their own Open ticket; the backend validates and writes the history entry
+  const handleRequesterEdit = async (payload) => {
+    try {
+      await ticketAPI.requesterEditTicket(selectedTicket.id, payload);
+      showNotification('บันทึกการแก้ไขเรียบร้อย', 'success');
+      await fetchTicketDetails(selectedTicket.id);
+      fetchRequests();
+      return true;
+    } catch (err) {
+      showNotification(err?.response?.data?.message || 'ไม่สามารถบันทึกการแก้ไขได้', 'error');
+      return false;
+    }
   };
 
   const handleResumeTicket = async () => {
@@ -874,6 +982,16 @@ export default function ITServiceDesk() {
 
             <div className="flex flex-wrap items-center gap-3 w-full xl:w-auto">
 
+              {/* User manual: PDF in the public folder, opens in a new tab */}
+              <a
+                href={`${import.meta.env.BASE_URL}manual/user-manual.pdf`}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg border border-line bg-surface px-3.5 py-2 text-xs font-semibold text-ink-soft shadow-soft transition-colors hover:bg-paper hover:text-ink focus:outline-none focus-visible:ring-4 focus-visible:ring-blue-600/40 focus-visible:border-blue-600 focus-visible:text-ink"
+              >
+                <BookOpen className="w-4 h-4" /> คู่มือการใช้งาน
+              </a>
+
               {/* Tab Toggles - pill group */}
               <div className="flex rounded-full border border-line bg-paper p-1 gap-1">
                 {isStaffRole && <button onClick={() => navigate('/?view=all')} className={`px-4 py-1.5 rounded-full text-xs font-semibold whitespace-nowrap transition-all ${currentView === 'all' ? 'bg-ink text-white shadow-soft' : 'text-ink-soft hover:bg-surface'}`}>All Tickets</button>}
@@ -1039,7 +1157,7 @@ export default function ITServiceDesk() {
                   <select value={filterPriority} onChange={e => setFilterPriority(e.target.value)}
                     className="w-full bg-paper border border-line rounded-lg p-2 text-xs font-medium text-ink-soft focus:outline-none focus:border-blue-500">
                     <option value="">All Priorities</option>
-                    {['Critical', 'High', 'Medium', 'Normal'].map(s => <option key={s}>{s}</option>)}
+                    {['Critical', 'High', 'Medium', 'Normal'].map(s => <option key={s} value={s}>{getPriorityLabel(s)}</option>)}
                   </select>
                 </div>
                 <div>
@@ -1130,8 +1248,9 @@ export default function ITServiceDesk() {
                     >
                       <span aria-hidden="true" className={`absolute inset-x-0 top-0 h-1 ${getPriorityStripe(req.priority)}`} />
                       <div className="flex justify-between items-start mb-3">
-                        <span className={`px-2 py-0.5 rounded-lg text-[10px] font-bold border ${getPriorityStyle(req.priority)}`}>
-                          {req.priority}
+                        <span className={`inline-flex items-center gap-1 whitespace-nowrap px-2 py-0.5 rounded-lg text-[10px] font-bold border ${getPriorityStyle(req.priority)}`}>
+                          {renderPriorityIcon(req.priority)}
+                          {getPriorityLabel(req.priority)}
                         </span>
                         {/* ✅ ใช้ Emoji นำหน้าสถานะ */}
                         <StatusBadge status={req.status} />
@@ -1231,8 +1350,9 @@ export default function ITServiceDesk() {
 
                           {/* Priority */}
                           <td className="pl-4 pr-2 py-3">
-                            <span className={`inline-flex px-2 py-1 rounded-lg text-[10px] font-bold border ${getPriorityStyle(req.priority)}`}>
-                              {req.priority}
+                            <span className={`inline-flex items-center gap-1 whitespace-nowrap px-2 py-1 rounded-lg text-[10px] font-bold border ${getPriorityStyle(req.priority)}`}>
+                              {renderPriorityIcon(req.priority)}
+                              {getPriorityLabel(req.priority)}
                             </span>
                           </td>
 
@@ -1376,11 +1496,13 @@ export default function ITServiceDesk() {
           openConfirm,
           handleAcceptTicket,
           handleCancelTicket,
+          handleRequesterEdit,
           handleDeleteTicket,
           handleResumeTicket,
           handleAddHelper,
           handleRemoveHelper,
           handleAssignTicket,
+          fetchTicketDetails,
           setCommentMode,
           setCommentText,
           setCommentModalOpen,
@@ -1394,7 +1516,7 @@ export default function ITServiceDesk() {
       {commentModalOpen && selectedTicket && (
         <div className="fixed inset-0 z-[80] flex items-center justify-center p-4">
           <div className="absolute inset-0 bg-slate-900/40 backdrop-blur-sm transition-opacity" onClick={() => setCommentModalOpen(false)}></div>
-          <div onPaste={commentMode === 'close' ? handleClosingPaste : undefined} className={`bg-surface rounded-lg w-full ${commentMode === 'close' ? 'max-w-2xl' : 'max-w-lg max-h-[90vh]'} shadow-2xl z-[90] p-6 sm:p-8 border border-line animate-in zoom-in-95 overflow-visible flex flex-col`}>
+          <div onPaste={commentMode === 'close' ? handleClosingPaste : undefined} className={`bg-surface rounded-lg w-full ${commentMode === 'close' ? 'max-w-4xl' : 'max-w-lg max-h-[90vh]'} shadow-2xl z-[90] p-6 sm:p-8 border border-line animate-in zoom-in-95 overflow-visible flex flex-col`}>
             <div className="flex justify-between items-center mb-6">
               <div className="flex items-center gap-3">
                 {commentMode === 'close' && (
@@ -1418,8 +1540,8 @@ export default function ITServiceDesk() {
             </div>
 
             {commentMode === 'close' ? (
-              <div className="space-y-5 overflow-visible pr-1">
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-5 overflow-visible pr-1">
+                <div className="space-y-4">
                   <div>
                     <label className="block text-xs font-bold text-ink-soft mb-1.5">สาเหตุของปัญหา <span className="text-rose-500">*</span></label>
                     <textarea rows="4" value={rootCause} onChange={(e) => setRootCause(e.target.value)}
@@ -1432,50 +1554,6 @@ export default function ITServiceDesk() {
                       className="w-full bg-paper border border-line rounded-lg p-3 text-sm text-ink-soft focus:bg-surface focus:outline-none focus:border-ink focus:ring-1 focus:ring-ink resize-none transition-colors"
                       placeholder="เช่น เปลี่ยนอะไหล่, ตั้งค่าใหม่..." />
                   </div>
-                </div>
-
-                {/* ✅ Safety checklist - ต้องติ๊กครบทั้ง 3 ข้อถึงจะปิดเคสได้ */}
-                <div className={`rounded-lg border p-4 transition-colors ${allSafetyChecked ? 'border-emerald-300 bg-emerald-50' : 'border-amber-300 bg-amber-50'}`}>
-                  <div className="flex items-start justify-between gap-3 mb-3">
-                    <div className="flex items-start gap-2">
-                      {allSafetyChecked
-                        ? <CheckCircle className="w-4 h-4 text-emerald-600 mt-0.5 shrink-0" />
-                        : <AlertTriangle className="w-4 h-4 text-amber-600 mt-0.5 shrink-0" />}
-                      <div>
-                        <label className="block text-xs font-bold text-ink">
-                          ตรวจสอบความปลอดภัยก่อนปิดเคส <span className="text-rose-500">*</span>
-                        </label>
-                        <p className="text-[11px] text-ink-soft mt-0.5">ยืนยันให้ครบทั้ง 3 ข้อก่อนกดปิดเคส</p>
-                      </div>
-                    </div>
-                    <span className={`shrink-0 rounded-lg px-2.5 py-1 text-[10px] font-bold border ${allSafetyChecked ? 'bg-emerald-100 text-emerald-700 border-emerald-200' : 'bg-amber-100 text-amber-700 border-amber-200'}`}>
-                      {SAFETY_CHECK_ITEMS.filter(i => safetyChecks[i.key]).length}/{SAFETY_CHECK_ITEMS.length}
-                    </span>
-                  </div>
-
-                  <div className="space-y-2">
-                    {SAFETY_CHECK_ITEMS.map((item, idx) => (
-                      <label
-                        key={item.key}
-                        htmlFor={`safety-${item.key}`}
-                        className={`flex items-start gap-3 bg-surface border rounded-lg px-3 py-2.5 cursor-pointer transition-colors shadow-soft ${safetyChecks[item.key] ? 'border-emerald-300' : 'border-line hover:border-line'}`}
-                      >
-                        <input
-                          id={`safety-${item.key}`}
-                          type="checkbox"
-                          checked={safetyChecks[item.key]}
-                          onChange={(e) => setSafetyChecks(prev => ({ ...prev, [item.key]: e.target.checked }))}
-                          className="mt-0.5 w-4 h-4 shrink-0 accent-emerald-600 cursor-pointer"
-                        />
-                        <div className="min-w-0">
-                          <p className="text-xs font-bold text-ink">{idx + 1}. {item.label}</p>
-                          <p className="text-[11px] text-muted mt-0.5">{item.hint}</p>
-                        </div>
-                      </label>
-                    ))}
-                  </div>
-                </div>
-
                 {/* Optional closing photos (ไม่บังคับ สูงสุด 3 รูป) */}
                 <div>
                   <p className="mb-1.5 text-xs font-bold text-ink-soft">
@@ -1529,6 +1607,115 @@ export default function ITServiceDesk() {
                   </div>
                 </div>
 
+                {/* ผู้ช่วยในเคส (ไม่บังคับ) */}
+                <div className="rounded-lg border border-line bg-paper p-4">
+                  <div className="flex items-start justify-between gap-3 mb-3">
+                    <div>
+                      <p className="text-xs font-bold text-ink-soft">ผู้ช่วยในเคส <span className="text-muted font-normal">(ไม่บังคับ)</span></p>
+                      <p className="text-[11px] text-muted mt-0.5">ติ๊กเจ้าหน้าที่ที่ช่วยแก้ไข ระบบจะบันทึกก่อนปิดเคส</p>
+                    </div>
+                    {closeHelpers.length > 0 && (
+                      <span className="shrink-0 rounded-lg bg-indigo-100 px-2.5 py-1 text-[10px] font-bold text-indigo-700 border border-indigo-200">
+                        เลือกแล้ว {closeHelpers.length} คน
+                      </span>
+                    )}
+                  </div>
+                  <button
+                    ref={helperBtnRef}
+                    type="button"
+                    aria-expanded={helperOpen}
+                    onClick={() => setHelperOpen(o => !o)}
+                    className="flex min-h-[40px] w-full items-center justify-between gap-2 rounded-lg border border-line bg-surface px-3 py-2 text-left text-xs font-semibold text-ink-soft transition-colors hover:border-ink-soft"
+                  >
+                    <span className="truncate">
+                      {closeHelpers.length > 0
+                        ? itStaffOptions.filter(s => closeHelpers.includes(s.empCode)).map(s => s.name).join(', ')
+                        : 'เลือกผู้ช่วย'}
+                    </span>
+                    <ChevronDown className={`w-4 h-4 shrink-0 transition-transform ${helperOpen ? 'rotate-180' : ''}`} />
+                  </button>
+                  {helperOpen && helperPos && createPortal(
+                    <div
+                      ref={helperPanelRef}
+                      style={{ position: 'fixed', top: helperPos.top, left: helperPos.left, width: helperPos.width, zIndex: 1000 }}
+                      className="max-h-64 overflow-y-auto custom-scrollbar rounded-lg border border-line bg-surface shadow-lift divide-y divide-line"
+                    >
+                      {helperCandidates.map(s => {
+                        const on = closeHelpers.includes(s.empCode);
+                        return (
+                          <label key={s.empCode} className={`flex cursor-pointer items-center gap-3 px-3 py-2 transition-colors hover:bg-paper ${on ? 'bg-indigo-50' : ''}`}>
+                            <input
+                              type="checkbox"
+                              checked={on}
+                              onChange={() => setCloseHelpers(prev => on ? prev.filter(c => c !== s.empCode) : [...prev, s.empCode])}
+                              className="h-4 w-4 shrink-0 accent-indigo-600"
+                            />
+                            <EmployeeAvatar empCode={s.empCode} name={s.name} size={32} />
+                            <span className="min-w-0 flex-1 truncate text-sm font-semibold text-ink">{s.name}</span>
+                            <span className="shrink-0 text-[11px] text-muted">{s.empCode}</span>
+                          </label>
+                        );
+                      })}
+                      {itStaffOptions.length === 0 && <p className="px-3 py-4 text-center text-[11px] text-muted">กำลังโหลดรายชื่อ...</p>}
+                      {itStaffOptions.length > 0 && helperCandidates.length === 0 && <p className="px-3 py-4 text-center text-[11px] text-muted">ไม่มีรายชื่อให้เลือก</p>}
+                    </div>,
+                    document.body
+                  )}
+                </div>
+                </div>
+
+                <div className="space-y-4">
+                {/* ✅ Safety checklist - ต้องติ๊กครบทั้ง 3 ข้อถึงจะปิดเคสได้ */}
+                <div className={`rounded-lg border p-4 transition-colors ${allSafetyChecked ? 'border-emerald-300 bg-emerald-50' : 'border-amber-300 bg-amber-50'}`}>
+                  <div className="flex items-start justify-between gap-3 mb-3">
+                    <div className="flex items-start gap-2">
+                      {allSafetyChecked
+                        ? <CheckCircle className="w-4 h-4 text-emerald-600 mt-0.5 shrink-0" />
+                        : <AlertTriangle className="w-4 h-4 text-amber-600 mt-0.5 shrink-0" />}
+                      <div>
+                        <label className="block text-xs font-bold text-ink">
+                          ตรวจสอบความปลอดภัยก่อนปิดเคส <span className="text-rose-500">*</span>
+                        </label>
+                        <p className="text-[11px] text-ink-soft mt-0.5">เลือกผลให้ครบทั้ง 3 ข้อก่อนกดปิดเคส</p>
+                      </div>
+                    </div>
+                    <span className={`shrink-0 rounded-lg px-2.5 py-1 text-[10px] font-bold border ${allSafetyChecked ? 'bg-emerald-100 text-emerald-700 border-emerald-200' : 'bg-amber-100 text-amber-700 border-amber-200'}`}>
+                      {SAFETY_CHECK_ITEMS.filter(i => safetyChecks[i.key] != null).length}/{SAFETY_CHECK_ITEMS.length}
+                    </span>
+                  </div>
+
+                  <div className="space-y-2">
+                    {SAFETY_CHECK_ITEMS.map((item, idx) => (
+                      <div
+                        key={item.key}
+                        className={`bg-surface border rounded-lg px-3 py-2.5 shadow-soft transition-colors ${safetyChecks[item.key] != null ? 'border-emerald-300' : 'border-line'}`}
+                      >
+                        <div className="min-w-0 mb-2">
+                          <p className="text-xs font-bold text-ink">{idx + 1}. {item.label}</p>
+                          <p className="text-[11px] text-muted mt-0.5">{item.hint}</p>
+                        </div>
+                        <div role="radiogroup" aria-label={item.label} className="grid grid-cols-3 gap-1.5">
+                          {SAFETY_OPTIONS.map(opt => {
+                            const selected = safetyChecks[item.key] === opt.value;
+                            return (
+                              <button
+                                key={opt.value}
+                                type="button"
+                                role="radio"
+                                aria-checked={selected}
+                                onClick={() => setSafetyChecks(prev => ({ ...prev, [item.key]: opt.value }))}
+                                className={`rounded-lg border px-2 py-1.5 text-xs font-semibold transition-colors ${selected ? opt.active : 'bg-surface border-line text-ink-soft hover:border-ink-soft'}`}
+                              >
+                                {opt.label}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+
                 {/* Stock item picker */}
                 <div className="rounded-lg border border-line bg-paper p-4">
                   <div className="flex items-start justify-between gap-3 mb-3">
@@ -1555,7 +1742,7 @@ export default function ITServiceDesk() {
                   {selectedStockItems.length > 0 && (
                     <div className="mt-3 space-y-2">
                       {selectedStockItems.map((item) => (
-                        <div key={item.productId} className="flex items-center gap-3 bg-surface border border-line rounded-lg px-3 py-2 shadow-soft">
+                        <div key={item.lineId} className="flex items-center gap-3 bg-surface border border-line rounded-lg px-3 py-2 shadow-soft">
                           <div className="w-8 h-8 rounded-lg bg-paper border border-line flex items-center justify-center shrink-0">
                             <Laptop className="w-4 h-4 text-muted" />
                           </div>
@@ -1565,11 +1752,11 @@ export default function ITServiceDesk() {
                           </div>
                           {item.deviceType !== 'Asset' && (
                             <input type="number" min="1" value={item.qty}
-                              onChange={(e) => updateStockItemQty(item.productId, parseInt(e.target.value, 10) || 1)}
+                              onChange={(e) => updateStockItemQty(item.lineId, parseInt(e.target.value, 10) || 1)}
                               aria-label={`จำนวน ${item.productName}`}
                               className="w-14 bg-paper border border-line rounded-lg p-1 text-xs font-semibold text-center focus:outline-none focus:border-blue-500" />
                           )}
-                          <button type="button" aria-label={`ลบ ${item.productName}`} onClick={() => removeStockItem(item.productId)} className="text-muted hover:text-rose-600 transition-colors p-1">
+                          <button type="button" aria-label={`ลบ ${item.productName}${item.serialNumber ? ` S/N ${item.serialNumber}` : ''}`} onClick={() => removeStockItem(item.lineId)} className="text-muted hover:text-rose-600 transition-colors p-1">
                             <X className="w-4 h-4" />
                           </button>
                         </div>
@@ -1578,6 +1765,7 @@ export default function ITServiceDesk() {
                   )}
                 </div>
 
+                </div>
               </div>
 
             ) : commentMode === 'hold' ? (
@@ -1617,7 +1805,7 @@ export default function ITServiceDesk() {
               <button
                 onClick={() => openConfirm({
                   title: commentMode === 'close' ? 'Confirm ปิดเคส' : commentMode === 'reject' ? 'Confirm Reject' : 'Confirm Comment',
-                  message: commentMode === 'close' ? `ยืนยันการปิดเคส ${selectedTicket.req_id}?\n(ตรวจความปลอดภัยแล้ว: ปลั๊กไฟ OK, สายไฟ OK, พื้นที่ปฏิบัติงาน OK)` : commentMode === 'reject' ? `ยืนยันการปฏิเสธเคส ${selectedTicket.req_id}?` : 'บันทึกข้อความลงในระบบ?',
+                  message: commentMode === 'close' ? `ยืนยันการปิดเคส ${selectedTicket.req_id}?\n(ตรวจความปลอดภัยแล้ว: ${SAFETY_CHECK_ITEMS.map(i => `${i.label} ${SAFETY_VALUE_TEXT[safetyChecks[i.key]]}`).join(', ')})` : commentMode === 'reject' ? `ยืนยันการปฏิเสธเคส ${selectedTicket.req_id}?` : 'บันทึกข้อความลงในระบบ?',
                   confirmLabel: commentMode === 'close' ? 'ปิดเคส' : commentMode === 'reject' ? 'Reject' : 'Save Comment',
                   onConfirm: handleSaveComment
                 })}
@@ -1687,7 +1875,7 @@ export default function ITServiceDesk() {
                     ) : (
                       <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
                         {globalSearchResults.map((p) => {
-                          const alreadyAdded = selectedStockItems.find(i => i.productId === p.ProductID);
+                          const alreadyAdded = addedCountFor(p.ProductID) > 0 ? { qty: addedCountFor(p.ProductID) } : null;
                           return (
                             <button
                               key={p.ProductID}
@@ -1770,7 +1958,7 @@ export default function ITServiceDesk() {
                   ) : (
                     <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
                       {visibleStockProducts.map((p) => {
-                        const alreadyAdded = selectedStockItems.find(i => i.productId === p.ProductID);
+                        const alreadyAdded = addedCountFor(p.ProductID) > 0 ? { qty: addedCountFor(p.ProductID) } : null;
                         return (
                           <button
                             key={p.ProductID}

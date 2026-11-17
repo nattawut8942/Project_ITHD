@@ -38,14 +38,15 @@ public class ResolveRoleTests
 public class PermissionsTests
 {
     [Fact]
-    public void Admin_has_all_four_permissions()
+    public void Admin_has_all_five_permissions()
     {
         var perms = AccessRules.PermissionsFor(AccessRules.RoleAdmin);
-        Assert.Equal(4, perms.Count);
+        Assert.Equal(5, perms.Count);
         Assert.Contains(AccessRules.PermMasterEdit, perms);
         Assert.Contains(AccessRules.PermUsersManage, perms);
         Assert.Contains(AccessRules.PermLogsView, perms);
         Assert.Contains(AccessRules.PermTicketsManage, perms);
+        Assert.Contains(AccessRules.PermTicketsCorrect, perms);
     }
 
     [Fact]

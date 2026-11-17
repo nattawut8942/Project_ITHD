@@ -40,15 +40,45 @@ public class UpdateTicketRequest
     [JsonPropertyName("stock_items")] public List<TicketStockItemRequest>? StockItems { get; set; }
 
     // ── Safety checklist (required when Status == "Closed") ──────────────
-    /// <summary>ปลั๊กไฟ OK - power plug checked and safe.</summary>
-    [JsonPropertyName("safety_plug_ok")] public bool? SafetyPlugOk { get; set; }
-    /// <summary>สายไฟ OK - power cable checked and safe.</summary>
-    [JsonPropertyName("safety_cable_ok")] public bool? SafetyCableOk { get; set; }
-    /// <summary>พื้นที่ปฏิบัติงาน OK - work area left clean and safe.</summary>
-    [JsonPropertyName("safety_area_ok")] public bool? SafetyAreaOk { get; set; }
+    // Each answer is "ok" | "not_ok" | "na" (ไม่เกี่ยวข้อง).
+    /// <summary>ปลั๊กไฟ - power plug checked.</summary>
+    [JsonPropertyName("safety_plug_ok")] public string? SafetyPlugOk { get; set; }
+    /// <summary>สายไฟ - power cable checked.</summary>
+    [JsonPropertyName("safety_cable_ok")] public string? SafetyCableOk { get; set; }
+    /// <summary>พื้นที่ปฏิบัติงาน - work area checked.</summary>
+    [JsonPropertyName("safety_area_ok")] public string? SafetyAreaOk { get; set; }
 
     /// <summary>Optional photos attached when closing (max 3). URLs returned by /api/upload/ticket-attachment.</summary>
     [JsonPropertyName("closing_images")] public List<string>? ClosingImages { get; set; }
+}
+
+/// <summary>PUT /api/tickets/{id}/requester-edit body - the requester's own corrections while the ticket is still Open.</summary>
+public class RequesterEditRequest
+{
+    [JsonPropertyName("request_type")] public string? RequestType { get; set; }
+    [JsonPropertyName("problem_type_id")] public int? ProblemTypeId { get; set; }
+    [JsonPropertyName("problem_subtype_id")] public int? ProblemSubtypeId { get; set; }
+    [JsonPropertyName("problem_type_name")] public string? ProblemTypeName { get; set; }
+    [JsonPropertyName("problem_subtype_name")] public string? ProblemSubtypeName { get; set; }
+    [JsonPropertyName("device_type")] public string? DeviceType { get; set; }
+    [JsonPropertyName("target_date")] public DateTime? TargetDate { get; set; }
+    [JsonPropertyName("project_name")] public string? ProjectName { get; set; }
+    [JsonPropertyName("notes")] public string? Notes { get; set; }
+    [JsonPropertyName("location")] public string? Location { get; set; }
+    [JsonPropertyName("phone_internal")] public string? PhoneInternal { get; set; }
+    [JsonPropertyName("phone_personal")] public string? PhonePersonal { get; set; }
+    [JsonPropertyName("device_count")] public int? DeviceCount { get; set; }
+    [JsonPropertyName("priority")] public string? Priority { get; set; }
+}
+
+/// <summary>Admin correction of a ticket's problem type. A reason is required and is written to the history.</summary>
+public class AdminCorrectRequest
+{
+    [JsonPropertyName("problem_type_id")] public int? ProblemTypeId { get; set; }
+    [JsonPropertyName("problem_subtype_id")] public int? ProblemSubtypeId { get; set; }
+    [JsonPropertyName("problem_type_name")] public string? ProblemTypeName { get; set; }
+    [JsonPropertyName("problem_subtype_name")] public string? ProblemSubtypeName { get; set; }
+    [JsonPropertyName("reason")] public string? Reason { get; set; }
 }
 
 public class AddCommentRequest

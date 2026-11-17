@@ -196,6 +196,8 @@ const ACTION_META = {
 ACTION_META['Helper Added'] = { label: 'เพิ่มผู้ช่วย', dot: 'bg-indigo-400' };
 ACTION_META['Helper Removed'] = { label: 'ลบผู้ช่วย', dot: 'bg-slate-400' };
 ACTION_META['Priority Changed'] = { label: 'เปลี่ยนความเร่งด่วน', dot: 'bg-amber-400' };
+ACTION_META['Requester Edited'] = { label: 'ผู้แจ้งแก้ไขข้อมูล', dot: 'bg-sky-400' };
+ACTION_META['Admin Corrected'] = { label: 'ผู้ดูแลแก้ไขประเภท', dot: 'bg-violet-400' };
 
 export const getActionLabel = (action) => ACTION_META[action]?.label || action || '-';
 

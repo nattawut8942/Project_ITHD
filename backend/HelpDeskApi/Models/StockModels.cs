@@ -54,6 +54,8 @@ public class StockProductDto
 
 public class TicketStockItemRequest
 {
+    /// <summary>Client-side line id, echoed back in "withdrawn" when a close fails part-way.</summary>
+    [JsonPropertyName("lineId")] public string? LineId { get; set; }
     [JsonPropertyName("productId")] public int ProductId { get; set; }
     [JsonPropertyName("productName")] public string? ProductName { get; set; } // for display/logging only
     [JsonPropertyName("qty")] public int Qty { get; set; }
