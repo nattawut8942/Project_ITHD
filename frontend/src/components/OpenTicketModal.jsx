@@ -222,7 +222,7 @@ export default function OpenTicketModal({ user, onClose, onSubmit, isSubmittingT
 
     return (
         <div onPaste={handlePasteAttachments} className="fixed inset-0 z-50 flex items-center justify-center p-0 sm:p-4 md:p-6 bg-black/40 backdrop-blur-sm animate-fade">
-            <div role="dialog" aria-modal="true" aria-labelledby="open-ticket-title" className="bg-surface w-full h-[100dvh] sm:h-auto sm:max-w-3xl sm:rounded-lg shadow-lift overflow-hidden flex flex-col sm:max-h-[92vh] animate-modal-pop border border-line">
+            <div role="dialog" aria-modal="true" aria-labelledby="open-ticket-title" className="bg-surface w-full h-[100dvh] sm:h-auto sm:max-w-4xl sm:rounded-lg shadow-lift overflow-hidden flex flex-col sm:max-h-[92vh] animate-modal-pop border border-line">
 
                 {/* Header */}
                 <div className="flex items-start justify-between gap-4 px-5 sm:px-7 pt-5 pb-4 border-b border-line bg-surface shrink-0">
@@ -317,6 +317,12 @@ export default function OpenTicketModal({ user, onClose, onSubmit, isSubmittingT
                                         placeholder="เช่น คอมพิวเตอร์เปิดไม่ติด"
                                         className={inputCls}
                                     />
+                                </Field>
+
+                                <Field id="requirements" label="รายละเอียดเพิ่มเติม" optional>
+                                    <textarea id="requirements" rows="3" name="requirements" value={formData.requirements} onChange={handleChange}
+                                        className={`${inputCls} resize-none`}
+                                        placeholder="เช่น ข้อความที่ขึ้นบนจอ, โปรแกรมที่ใช้, เวลาที่เกิดปัญหา" />
                                 </Field>
                             </Section>
 
@@ -487,12 +493,6 @@ export default function OpenTicketModal({ user, onClose, onSubmit, isSubmittingT
                                     </div>
                                 </div>
                                 )}
-
-                                <Field id="requirements" label="รายละเอียดเพิ่มเติม" optional>
-                                    <textarea id="requirements" rows="3" name="requirements" value={formData.requirements} onChange={handleChange}
-                                        className={`${inputCls} resize-none`}
-                                        placeholder="เช่น ข้อความที่ขึ้นบนจอ, โปรแกรมที่ใช้, เวลาที่เกิดปัญหา" />
-                                </Field>
                             </Section>
                         </div>
 
