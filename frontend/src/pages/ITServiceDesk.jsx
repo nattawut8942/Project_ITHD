@@ -597,7 +597,7 @@ export default function ITServiceDesk() {
     }
     if (commentMode === 'close' && !allSafetyChecked) {
       const missing = SAFETY_CHECK_ITEMS.filter(i => !safetyChecks[i.key]).map(i => i.label);
-      showNotification(`กรุณาตรวจสอบความปลอดภัยให้ครบก่อนปิดเคส (${missing.join(', ')})`, 'error');
+      showNotification(`กรุณาเช็คความปลอดภัยให้ครบก่อนทำงาน (${missing.join(', ')})`, 'error');
       return;
     }
 
@@ -1674,7 +1674,7 @@ export default function ITServiceDesk() {
                         : <AlertTriangle className="w-4 h-4 text-amber-600 mt-0.5 shrink-0" />}
                       <div>
                         <label className="block text-xs font-bold text-ink">
-                          ตรวจสอบความปลอดภัยก่อนปิดเคส <span className="text-rose-500">*</span>
+                          เช็คความปลอดภัยก่อนทำงาน <span className="text-rose-500">*</span>
                         </label>
                         <p className="text-[11px] text-ink-soft mt-0.5">เลือกผลให้ครบทั้ง 3 ข้อก่อนกดปิดเคส</p>
                       </div>

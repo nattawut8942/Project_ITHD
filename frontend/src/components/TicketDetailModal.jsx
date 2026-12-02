@@ -350,7 +350,7 @@ export default function TicketDetailModal({
                 )}
 
                 {/* Safety check */}
-                <Card accent="teal" icon={<ShieldCheck className="w-4 h-4" />} title="ตรวจความปลอดภัยก่อนปิดเคส" tone={safetyHead.tone}>
+                <Card accent="teal" icon={<ShieldCheck className="w-4 h-4" />} title="เช็คความปลอดภัยก่อนทำงาน" tone={safetyHead.tone}>
                   <div className="mb-4 flex items-start gap-3">
                     <span className="mt-0.5 shrink-0">{safetyHead.icon}</span>
                     <div>
@@ -385,8 +385,9 @@ export default function TicketDetailModal({
                       {files.map((f, i) => {
                         const href = `${API_BASE.replace('/api', '')}${f.url}`;
                         const isImage = /\.(jpg|jpeg|png|gif|svg)$/i.test(f.filename || '');
-                        return (
-                          <a key={i} href={href} target="_blank" rel="noopener noreferrer" className="lift group block overflow-hidden rounded-lg border border-line bg-paper">
+                        const cardClass = "lift group block w-full overflow-hidden rounded-lg border border-line bg-paper text-left";
+                        const body = (
+                          <>
                             {isImage ? (
                               <div className="aspect-video overflow-hidden bg-surface">
                                 <img src={href} alt={f.originalname} className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105" />
@@ -397,6 +398,16 @@ export default function TicketDetailModal({
                               </div>
                             )}
                             <p className="truncate px-2.5 py-2 text-[11px] font-medium text-slate-700" title={f.originalname}>{f.originalname}</p>
+                          </>
+                        );
+                        // Images open in the in-place viewer (same as closing photos); other files still open in a new tab.
+                        return isImage ? (
+                          <button key={i} type="button" onClick={() => setPreviewPhoto(href)} className={`${cardClass} cursor-zoom-in focus-visible:ring-4 focus-visible:ring-ink/20 focus-visible:outline-none`} aria-label={`ดูรูป ${f.originalname} ขนาดเต็ม`}>
+                            {body}
+                          </button>
+                        ) : (
+                          <a key={i} href={href} target="_blank" rel="noopener noreferrer" className={cardClass}>
+                            {body}
                           </a>
                         );
                       })}
