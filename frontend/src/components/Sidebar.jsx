@@ -1,8 +1,9 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import EmployeeAvatar from './EmployeeAvatar';
+import { API_BASE } from '../config/api';
 import ThemeToggle from './ThemeToggle';
 import { useNavigate, useLocation } from 'react-router-dom';
-import { Computer, LogOut, LayoutDashboard, Ticket, User, BarChart2, Database, ChevronRight, Monitor, X, ShieldCheck, History } from 'lucide-react';
+import { Computer, LogOut, LayoutDashboard, Ticket, User, BarChart2, Database, ChevronRight, Monitor, X, ShieldCheck, History, Wrench } from 'lucide-react';
 import logodaikin from '../../public/icon-daikin (Custom).png';
 
 export default function Sidebar({ user, isITStaff, logout, mobileOpen, setMobileOpen }) {
@@ -20,8 +21,26 @@ export default function Sidebar({ user, isITStaff, logout, mobileOpen, setMobile
     if (setMobileOpen) setMobileOpen(false); // Close mobile drawer
   };
 
+  // จำนวนเคสที่แสดงเป็น badge ข้างเมนู All Tickets / My Tickets
+  // โหลดใหม่เมื่อเปลี่ยนหน้า และทุก 60 วินาที
+  const [counts, setCounts] = useState({ open: 0, mine: 0, inCharge: 0 });
+  useEffect(() => {
+    let cancelled = false;
+    const load = () => {
+      fetch(`${API_BASE}/tickets/sidebar-counts`, {
+        headers: { Authorization: `Bearer ${localStorage.getItem('authToken')}` }
+      })
+        .then(r => r.json())
+        .then(d => { if (!cancelled && d.success) setCounts({ open: d.data.open ?? 0, mine: d.data.mine ?? 0, inCharge: d.data.inCharge ?? 0 }); })
+        .catch(() => {});
+    };
+    load();
+    const timer = setInterval(load, 60000);
+    return () => { cancelled = true; clearInterval(timer); };
+  }, [location.pathname, location.search]);
+
   // Helper สำหรับสร้างปุ่มเมนูที่ปรับปรุงแล้ว (สไตล์ Modern & Formal ลดความโค้งมน)
-  const MenuButton = ({ onClick, icon: Icon, label, active, adminBadge }) => (
+  const MenuButton = ({ onClick, icon: Icon, label, active, adminBadge, badge }) => (
     <button
       onClick={onClick}
       className={`relative w-full min-h-[44px] group flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-all duration-200 mb-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-blue-600 ${
@@ -41,6 +60,16 @@ export default function Sidebar({ user, isITStaff, logout, mobileOpen, setMobile
       }`}>
         {label}
       </span>
+
+      {/* Count badge (ตัวเลขงานค้าง) */}
+      {badge > 0 && (
+        <span className={`ml-auto inline-flex h-5 min-w-[20px] shrink-0 items-center justify-center rounded-full px-1.5 text-[11px] font-bold tabular-nums ${
+          active ? 'bg-white text-ink' : 'bg-amber-400 text-ink'
+        }`}>
+          {badge > 99 ? '99+' : badge}
+          <span className="sr-only">รายการ</span>
+        </span>
+      )}
 
       {/* Admin Badge */}
       {adminBadge && !active && (
@@ -167,6 +196,7 @@ export default function Sidebar({ user, isITStaff, logout, mobileOpen, setMobile
                   icon={Ticket}
                   active={isActive('/') && currentView === 'all'}
                   onClick={() => handleMenuClick('/?view=all')}
+                  badge={counts.open}
                 />
               )}
               <MenuButton
@@ -174,7 +204,17 @@ export default function Sidebar({ user, isITStaff, logout, mobileOpen, setMobile
                 icon={User}
                 active={isActive('/') && currentView === 'mine'}
                 onClick={() => handleMenuClick('/?view=mine')}
+                badge={counts.mine}
               />
+              {isITStaff && (
+                <MenuButton
+                  label="In Charge"
+                  icon={Wrench}
+                  active={isActive('/') && currentView === 'incharge'}
+                  onClick={() => handleMenuClick('/?view=incharge')}
+                  badge={counts.inCharge}
+                />
+              )}
             </nav>
           </div>
 
@@ -210,7 +250,7 @@ export default function Sidebar({ user, isITStaff, logout, mobileOpen, setMobile
                 )}
                 {Array.isArray(user?.permissions) && user.permissions.includes('logs.view') && (
                   <MenuButton
-                    label="ประวัติการเข้าสู่ระบบ"
+                    label="ประวัติการใช้งาน"
                     icon={History}
                     active={isActive('/admin/login-logs')}
                     onClick={() => handleMenuClick('/admin/login-logs')}

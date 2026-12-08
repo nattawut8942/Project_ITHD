@@ -265,6 +265,45 @@ public class EmailTemplates
         return new EmailTemplate(subject, html);
     }
 
+    /// <summary>ticketAcceptedTemplate - sent to the IT staff member who just accepted (กดรับเคส) the ticket.</summary>
+    public EmailTemplate TicketAccepted(dynamic ticket, string staffName)
+    {
+        string reqId = ticket.req_id;
+        string subject = $"[{reqId}] คุณรับเคสนี้แล้ว: {ticket.project_name}";
+        string notesBlock = ticket.notes is string notes && !string.IsNullOrEmpty(notes)
+            ? $@"<div style=""background-color: #fffbeb; padding: 20px; border: 1px solid #fde68a; border-left: 4px solid #f59e0b; border-radius: 4px; margin: 24px 0;"">
+                    <p style=""margin-top: 0; color: #b45309; font-weight: bold; font-size: 16px; {Font}"">บันทึก/รายละเอียดเพิ่มเติม:</p>
+                    <p style=""margin: 0; color: #92400e; font-size: 16px; line-height: 1.6; {Font}"">{H(notes)}</p>
+                </div>"
+            : "";
+        string link = $"{_portalUrl}/?view=all&ticket={(int)ticket.id}";
+        string header = Header("#d97706", "#b45309", "🛠️ คุณรับเคสนี้แล้ว");
+        string button = Button(link, "ไปที่เคสของคุณ", "#b45309");
+        string meta = MetaFooter(reqId, "รับเคสเมื่อ:", FormatThaiDateTime(ticket.accepted_at));
+        string html = Wrap($@"{header}
+            <div style=""background-color: #f8fafc; padding: 32px 24px;"">
+                <p style=""color: #334155; font-size: 16px; line-height: 1.6; margin-top: 0; {Font}"">สวัสดีคุณ {H(staffName)},</p>
+                <p style=""color: #334155; font-size: 16px; line-height: 1.6; {Font}"">คุณได้กดรับเคสแจ้งซ่อม IT นี้เรียบร้อยแล้ว สถานะเคสถูกเปลี่ยนเป็น IN PROGRESS</p>
+                <div style=""background-color: #ffffff; padding: 24px; border: 1px solid #e2e8f0; border-left: 4px solid #f59e0b; margin: 24px 0; border-radius: 4px;"">
+                    <p style=""margin-top: 0; color: #1e293b; font-size: 16px; font-weight: bold; {Font}"">รายละเอียดเคส:</p>
+                    <table style=""width: 100%; font-size: 16px; border-collapse: collapse; line-height: 1.6; {Font}"">
+                        <tr><td style=""padding: 10px 0; color: #64748b; width: 35%; border-bottom: 1px solid #f1f5f9;""><strong>หมายเลขเคส:</strong></td><td style=""padding: 10px 0; color: #0f172a; font-weight: bold; border-bottom: 1px solid #f1f5f9;"">{reqId}</td></tr>
+                        <tr><td style=""padding: 10px 0; color: #64748b; border-bottom: 1px solid #f1f5f9;""><strong>ผู้แจ้ง:</strong></td><td style=""padding: 10px 0; color: #0f172a; border-bottom: 1px solid #f1f5f9;"">{H(ticket.requester_name)}</td></tr>
+                        <tr><td style=""padding: 10px 0; color: #64748b; border-bottom: 1px solid #f1f5f9;""><strong>ประเภทคำขอ:</strong></td><td style=""padding: 10px 0; color: #0f172a; border-bottom: 1px solid #f1f5f9;"">{ticket.problem_type_name ?? ticket.request_type}</td></tr>
+                        <tr><td style=""padding: 10px 0; color: #64748b; border-bottom: 1px solid #f1f5f9;""><strong>ปัญหา:</strong></td><td style=""padding: 10px 0; color: #0f172a; border-bottom: 1px solid #f1f5f9;"">{H(ticket.project_name)}</td></tr>
+                        <tr><td style=""padding: 10px 0; color: #64748b; border-bottom: 1px solid #f1f5f9;""><strong>สถานที่:</strong></td><td style=""padding: 10px 0; color: #0f172a; border-bottom: 1px solid #f1f5f9;"">{H(ticket.location)}</td></tr>
+                        <tr><td style=""padding: 10px 0; color: #64748b; border-bottom: 1px solid #f1f5f9;""><strong>ความเร่งด่วน:</strong></td><td style=""padding: 10px 0; border-bottom: 1px solid #f1f5f9;""><span style=""display: inline-block; background-color: {GetPriorityColor(ticket.priority)}; color: #ffffff; padding: 6px 12px; border-radius: 4px; font-weight: bold; font-size: 14px;"">{ticket.priority}</span></td></tr>
+                        <tr><td style=""padding: 10px 0; color: #64748b;""><strong>วันที่ต้องการ:</strong></td><td style=""padding: 10px 0; color: #0f172a;"">{FormatThaiDateOnly(ticket.target_date)}</td></tr>
+                    </table>
+                </div>
+                {notesBlock}
+                {button}
+                {meta}
+            </div>
+            {Footer()}");
+        return new EmailTemplate(subject, html);
+    }
+
     /// <summary>ticketCompletedTemplate - sent to requester when ticket is closed.</summary>
     public EmailTemplate TicketCompleted(dynamic ticket, string userName)
     {

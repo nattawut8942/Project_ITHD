@@ -33,7 +33,8 @@ public partial class AdminController : ControllerBase
         [FromQuery] DateTime? from,
         [FromQuery] DateTime? to,
         [FromQuery] int page = 1,
-        [FromQuery] int pageSize = 50)
+        [FromQuery] int pageSize = 50,
+        [FromQuery] string? role = null)
     {
         page = Math.Max(1, page);
         pageSize = Math.Clamp(pageSize, 1, 200);
@@ -41,6 +42,11 @@ public partial class AdminController : ControllerBase
         var where = new List<string> { "1 = 1" };
         var p = new DynamicParameters();
 
+        if (!string.IsNullOrWhiteSpace(role) && AllowedRoles.Contains(role.Trim()))
+        {
+            where.Add($"{RoleSubquery("l.empCode")} = @role");
+            p.Add("role", role.Trim());
+        }
         if (!string.IsNullOrWhiteSpace(empCode))
         {
             where.Add("empCode = @empCode");
@@ -74,12 +80,12 @@ public partial class AdminController : ControllerBase
         using var conn = await _db.GetOpenConnectionAsync();
 
         var total = await conn.ExecuteScalarAsync<int>(
-            $"SELECT COUNT(*) FROM dbo.ithd_login_logs WHERE {whereSql}", p);
+            $"SELECT COUNT(*) FROM dbo.ithd_login_logs l WHERE {whereSql}", p);
 
         var rows = await conn.QueryAsync<LoginLogRow>($@"
-            SELECT id, empCode, username, success, reason, ip_address AS IpAddress,
-                   user_agent AS UserAgent, logged_at AS LoggedAt
-            FROM dbo.ithd_login_logs
+            SELECT l.id, l.empCode, l.username, l.success, l.reason, l.ip_address AS IpAddress,
+                   l.user_agent AS UserAgent, l.logged_at AS LoggedAt, {RoleSubquery("l.empCode")} AS Role
+            FROM dbo.ithd_login_logs l
             WHERE {whereSql}
             ORDER BY logged_at DESC, id DESC
             OFFSET @offset ROWS FETCH NEXT @pageSize ROWS ONLY", p);
@@ -179,6 +185,8 @@ public partial class AdminController
             WHERE empCode = @target",
             new { newRole, actor, target });
 
+        await AdminActionLog.WriteAsync(_db, User, "Role Changed", target, $"บทบาท {currentRole ?? "-"} → {newRole}");
+
         return Ok(ApiResponse<object>.Ok(new { empCode = target, role = newRole, updatedBy = actor }, "อัปเดตบทบาทแล้ว"));
     }
 }
@@ -214,4 +222,5 @@ public class LoginLogRow
     public string? IpAddress { get; set; }
     public string? UserAgent { get; set; }
     public DateTime LoggedAt { get; set; }
+    public string? Role { get; set; }
 }

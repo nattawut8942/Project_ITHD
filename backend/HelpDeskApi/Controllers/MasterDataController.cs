@@ -188,6 +188,7 @@ public class MasterDataController : ControllerBase
                     new { name });
             }
 
+            await AdminActionLog.WriteAsync(_db, User, "Master Created", table, $"เพิ่ม \"{name}\"");
             return StatusCode(201, new { success = true, id = newId });
         }
         catch (Exception e) { return StatusCode(500, ApiResponse.Fail(e.Message)); }
@@ -215,6 +216,11 @@ public class MasterDataController : ControllerBase
         {
             using var conn = await _db.GetOpenConnectionAsync();
             await conn.ExecuteAsync($"UPDATE {tbl} SET {string.Join(",", fields)} WHERE id=@id", parameters);
+            var changed = new List<string>();
+            if (body.Name != null) changed.Add($"ชื่อเป็น \"{body.Name}\"");
+            if (body.Icon != null) changed.Add($"ไอคอนเป็น \"{body.Icon}\"");
+            if (body.IsActive.HasValue) changed.Add(body.IsActive.Value ? "เปิดใช้งาน" : "ปิดใช้งาน");
+            await AdminActionLog.WriteAsync(_db, User, "Master Updated", $"{table} #{id}", string.Join("; ", changed));
             return Ok(ApiResponse.Ok());
         }
         catch (Exception e) { return StatusCode(500, ApiResponse.Fail(e.Message)); }
@@ -231,6 +237,7 @@ public class MasterDataController : ControllerBase
         {
             using var conn = await _db.GetOpenConnectionAsync();
             await conn.ExecuteAsync($"UPDATE {tbl} SET is_active=0 WHERE id=@id", new { id });
+            await AdminActionLog.WriteAsync(_db, User, "Master Deleted", $"{table} #{id}", "ปิดใช้งานรายการ");
             return Ok(ApiResponse.Ok());
         }
         catch (Exception e) { return StatusCode(500, ApiResponse.Fail(e.Message)); }
@@ -280,6 +287,7 @@ public class MasterDataController : ControllerBase
                     new { o = i + 1, id = ids[i] }, tx);
 
             tx.Commit();
+            await AdminActionLog.WriteAsync(_db, User, "Master Reordered", $"{table} #{id}", body.Direction == "up" ? "เลื่อนขึ้น" : "เลื่อนลง");
             return Ok(ApiResponse.Ok());
         }
         catch (Exception e) { return StatusCode(500, ApiResponse.Fail(e.Message)); }
@@ -327,6 +335,7 @@ public class MasterDataController : ControllerBase
                     new { o = i + 1, id = ids[i] }, tx);
 
             tx.Commit();
+            await AdminActionLog.WriteAsync(_db, User, "Master Reordered", table, $"จัดลำดับใหม่ {ids.Count} รายการ");
             return Ok(ApiResponse.Ok());
         }
         catch (Exception e) { return StatusCode(500, ApiResponse.Fail(e.Message)); }

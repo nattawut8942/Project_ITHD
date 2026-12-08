@@ -289,6 +289,42 @@ public class TicketController : ControllerBase
         }
     }
 
+    // GET /api/tickets/sidebar-counts - numbers shown as badges on the sidebar menu.
+    // Each number matches the list behind its menu item:
+    //   open      = All Tickets (IT staff): waiting to be accepted
+    //   mine      = My Tickets: tickets the user created that are not finished yet
+    //   inCharge  = In Charge (IT staff): tickets assigned to the user that are In Progress or On Hold
+    [HttpGet("tickets/sidebar-counts")]
+    [Authorize]
+    public async Task<IActionResult> GetSidebarCounts()
+    {
+        try
+        {
+            using var conn = await _db.GetOpenConnectionAsync();
+            var empCode = User.GetEmpCode();
+            var isItStaff = User.IsItStaff();
+
+            var open = isItStaff
+                ? await conn.ExecuteScalarAsync<int>("SELECT COUNT(*) FROM dbo.ithd_tickets WHERE status = 'Open'")
+                : 0;
+            var mine = await conn.ExecuteScalarAsync<int>(
+                "SELECT COUNT(*) FROM dbo.ithd_tickets WHERE empCode_created = @empCode AND status IN ('Open', 'In Progress', 'On Hold')",
+                new { empCode });
+            var inCharge = isItStaff
+                ? await conn.ExecuteScalarAsync<int>(
+                    "SELECT COUNT(*) FROM dbo.ithd_tickets WHERE empCode_assigned = @empCode AND status IN ('In Progress', 'On Hold')",
+                    new { empCode })
+                : 0;
+
+            return Ok(ApiResponse<object>.Ok(new { open, mine, inCharge }));
+        }
+        catch (Exception ex)
+        {
+            Console.Error.WriteLine($"Sidebar counts error: {ex}");
+            return StatusCode(500, ApiResponse.Fail("Failed to fetch sidebar counts"));
+        }
+    }
+
     // GET /api/tickets/stats  (registered as a literal segment so it's matched before {ticketId:int})
     [HttpGet("tickets/stats")]
     [Authorize]
@@ -925,6 +961,18 @@ public class TicketController : ControllerBase
                 {
                     var emailTemplate = _templates.TicketAssigned(updatedTicket, staffName);
                     FireAndForgetEmail(ticketId, staffEmail, emailTemplate.Subject, emailTemplate.Html, "Ticket Assigned");
+                }
+            }
+
+            // EMAIL #3b: Acceptance confirmation to the staff member who just accepted the ticket.
+            // Only on a genuine accept (not a resume from On Hold, and not a re-save while already In Progress).
+            if (isSelfAcceptFlow && ticketStatus is not ("In Progress" or "On Hold"))
+            {
+                var acceptorEmail = await _userService.GetEmailByEmpCodeAsync(empCode) ?? User.GetEmail();
+                if (!string.IsNullOrEmpty(acceptorEmail))
+                {
+                    var emailTemplate = _templates.TicketAccepted(updatedTicket, string.IsNullOrEmpty(userName) ? "IT Staff" : userName);
+                    FireAndForgetEmail(ticketId, acceptorEmail, emailTemplate.Subject, emailTemplate.Html, "Ticket Accepted");
                 }
             }
 
