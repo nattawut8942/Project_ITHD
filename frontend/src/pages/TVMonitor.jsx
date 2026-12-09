@@ -120,7 +120,7 @@ export default function TVMonitor() {
       setLastUpdatedAt(new Date());
     } catch (error) {
       console.error('Fetch error:', error);
-      showNotification('Failed to load requests from database', 'error');
+      showNotification('โหลดรายการเคสจากฐานข้อมูลไม่สำเร็จ', 'error');
     } finally {
       if (initialLoad) setIsLoading(false);
       else setIsRefreshing(false);
@@ -350,7 +350,7 @@ export default function TVMonitor() {
                 <p className="text-xs font-bold text-muted mt-1.5">
                   {now.toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' })}
                 </p>
-                {lastUpdatedAt && <p className="text-muted mt-1 text-[11px]">ข้อมูลอัปเดต {formatThaiDateTime(lastUpdatedAt)}</p>}
+                {lastUpdatedAt && <p className="text-muted mt-1 text-xs">ข้อมูลอัปเดต {formatThaiDateTime(lastUpdatedAt)}</p>}
               </div>
 
               {/* Grid / List toggle */}
@@ -468,7 +468,7 @@ export default function TVMonitor() {
                         <div>
                           {/* Top badges */}
                           <div className="flex items-center justify-between mb-3">
-                            <span className={`inline-flex px-2 py-1 rounded-lg text-[11px] font-bold border ${getPriorityStyle(req.priority)}`}>
+                            <span className={`inline-flex px-2 py-1 rounded-lg text-xs font-bold border ${getPriorityStyle(req.priority)}`}>
                               {req.priority}
                             </span>
                             {/* ✅ แก้ไขเป็นแสดง Emoji สถานะแทนจุดกะพริบ */}
@@ -480,9 +480,9 @@ export default function TVMonitor() {
                             {req.project_name}
                           </h3>
                           <div className="flex items-center gap-2 mb-1">
-                            <span className="text-[11px] font-mono font-bold text-muted">{req.req_id}</span>
+                            <span className="text-xs font-mono font-bold text-muted">{req.req_id}</span>
                             {isNewTicket && (
-                              <span className="inline-flex items-center px-1.5 py-1.5 rounded-lg text-[10px] font-bold bg-red-600 text-white animate-pulse">
+                              <span className="inline-flex items-center px-1.5 py-1.5 rounded-lg text-xs font-bold bg-red-600 text-white animate-pulse">
                                 NEW
                               </span>
                             )}
@@ -508,14 +508,14 @@ export default function TVMonitor() {
                           <div className="flex items-center justify-between mb-2.5">
                             <div className="flex items-center gap-2 min-w-0">
                               <EmployeeAvatar src={req.emp_pic_url || `http://dcidmc.dci.daikin.co.jp/PICTURE/${req.empCode_created}.jpg`} name={req.requester_name} size={48} />
-                              <p className="text-[11px] font-bold text-ink-soft truncate">{req.requester_name?.split(' ')[0] || req.empCode_created || '-'}</p>
+                              <p className="text-xs font-bold text-ink-soft truncate">{req.requester_name?.split(' ')[0] || req.empCode_created || '-'}</p>
                             </div>
 
                             <ArrowRight className="w-4 h-4 text-slate-300 shrink-0 mx-1" />
 
                             {req.empCode_assigned ? (
                               <div className="flex items-center gap-2 min-w-0">
-                                <p className="text-[11px] font-bold text-blue-700 truncate">{req.assigned_name?.split(' ')[0] || req.empCode_assigned}</p>
+                                <p className="text-xs font-bold text-blue-700 truncate">{req.assigned_name?.split(' ')[0] || req.empCode_assigned}</p>
                                 <EmployeeAvatar src={`http://dcidmc.dci.daikin.co.jp/PICTURE/${req.empCode_assigned}.jpg`} name={req.assigned_name} size={48} />
                               </div>
                             ) : (
@@ -526,7 +526,7 @@ export default function TVMonitor() {
                           </div>
 
                           {/* Timing */}
-                          <div className="flex items-center justify-between text-[11px] bg-paper px-2.5 py-2 rounded-lg border border-slate-100">
+                          <div className="flex items-center justify-between text-xs bg-paper px-2.5 py-2 rounded-lg border border-slate-100">
                             <span className="font-bold text-ink-soft">{formatDateShort(req.target_date)}</span>
                             {req.accepted_at && req.completed_at ? (
                               <span className="font-bold text-emerald-600">⏱ {formatElapsedTime(req.accepted_at, req.completed_at)}</span>
@@ -591,7 +591,7 @@ export default function TVMonitor() {
                             <p className="text-sm font-bold text-mutedr flex items-center gap-3 mb-1">
                               {req.req_id}
                               {isNewTicket && (
-                                <span className="inline-flex items-center px-2 py-0.5 rounded-lg text-[10px] font-bold bg-red-600 text-white shadow-soft animate-pulse">
+                                <span className="inline-flex items-center px-2 py-0.5 rounded-lg text-xs font-bold bg-red-600 text-white shadow-soft animate-pulse">
                                   NEW
                                 </span>
                               )}

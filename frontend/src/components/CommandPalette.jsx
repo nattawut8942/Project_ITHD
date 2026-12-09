@@ -84,7 +84,7 @@ export default function CommandPalette() {
             aria-label="ค้นหาคำสั่ง"
             className="flex-1 bg-transparent text-sm font-semibold text-ink placeholder:text-muted focus:outline-none"
           />
-          <kbd className="rounded border border-line px-1.5 py-0.5 text-[10px] font-bold text-muted">Esc</kbd>
+          <kbd className="rounded border border-line px-1.5 py-0.5 text-xs font-bold text-muted">Esc</kbd>
         </div>
         <ul className="max-h-80 overflow-y-auto p-2 custom-scrollbar" role="listbox">
           {results.length === 0 && (
@@ -105,7 +105,7 @@ export default function CommandPalette() {
                     <Icon className="h-4 w-4" aria-hidden="true" />
                   </span>
                   <span className="flex-1 text-sm font-semibold">{cmd.label}</span>
-                  <span className={`text-[11px] ${isActive ? 'text-white/70' : 'text-muted'}`}>{cmd.hint}</span>
+                  <span className={`text-xs ${isActive ? 'text-white/70' : 'text-muted'}`}>{cmd.hint}</span>
                   {isActive && <CornerDownLeft className="h-3.5 w-3.5 opacity-70" aria-hidden="true" />}
                 </button>
               </li>

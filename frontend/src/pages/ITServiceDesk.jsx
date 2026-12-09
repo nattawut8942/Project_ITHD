@@ -278,7 +278,7 @@ export default function ITServiceDesk() {
       setLastSyncedAt(new Date());
     } catch (error) {
       console.error('Fetch error:', error);
-      showNotification('Failed to load requests from database', 'error');
+      showNotification('โหลดรายการเคสจากฐานข้อมูลไม่สำเร็จ', 'error');
     } finally {
       setIsLoading(false);
     }
@@ -348,16 +348,16 @@ export default function ITServiceDesk() {
       await ticketAPI.addTicketComment(selectedTicket.id, commentText);
       setCommentText('');
       fetchTicketHistory(selectedTicket.id);
-      showNotification('Comment added successfully', 'success');
+      showNotification('เพิ่มความคิดเห็นเรียบร้อย', 'success');
     } catch (error) {
-      showNotification('Failed to add comment', 'error');
+      showNotification('เพิ่มความคิดเห็นไม่สำเร็จ', 'error');
     } finally { setIsSubmittingComment(false); }
   };
 
   const handleSubmit = async (e) => {
     e.preventDefault();
     if (!formData.projectName || !formData.location) {
-      showNotification('Please fill in required fields.', 'error');
+      showNotification('กรุณากรอกข้อมูลที่จำเป็นให้ครบ', 'error');
       return;
     }
     try {
@@ -372,19 +372,22 @@ export default function ITServiceDesk() {
         notes: formData.requirements
       };
       await ticketAPI.createTicket(ticketPayload);
-      showNotification('Request submitted successfully!', 'success');
+      showNotification('ส่งคำขอเรียบร้อยแล้ว', 'success');
       setIsModalOpen(false);
       setFormData({ requestType: 'Hardware Setup', projectName: '', targetDate: '', deviceType: 'Notebook (Windows)', deviceCount: 1, location: '', priority: 'Normal', requirements: '' });
       fetchRequests();
     } catch (error) {
-      showNotification('Failed to submit request to database', 'error');
+      showNotification('ส่งคำขอไม่สำเร็จ', 'error');
     }
   };
 
+  const notifyTimerRef = useRef(null);
   // action (ไม่บังคับ) = { label, onClick } แสดงปุ่มในแจ้งเตือน และแจ้งเตือนจะค้างนานขึ้นเพื่อให้กดทัน
   const showNotification = (message, type, action) => {
     setNotification({ message, type, action });
-    setTimeout(() => setNotification(null), action ? 6000 : 3000);
+    // ยกเลิกตัวจับเวลาเดิม ไม่ให้แจ้งเตือนเก่าไปซ่อนแจ้งเตือนใหม่ก่อนเวลา
+    clearTimeout(notifyTimerRef.current);
+    notifyTimerRef.current = setTimeout(() => setNotification(null), action ? 6000 : 3000);
   };
 
   // แจ้งเตือนสด: เคสใหม่ (สำหรับ IT) และเคสที่มอบหมายให้ตัวเอง
@@ -585,7 +588,7 @@ export default function ITServiceDesk() {
       const response = await ticketAPI.getTicket(ticketId);
       setSelectedTicket(response.data.data || response.data);
     } catch (error) {
-      showNotification('Failed to load ticket details', 'error');
+      showNotification('โหลดรายละเอียดเคสไม่สำเร็จ', 'error');
     } finally { setIsDetailLoading(false); }
   };
 
@@ -687,7 +690,7 @@ export default function ITServiceDesk() {
 
     try {
       await ticketAPI.updateTicket(selectedTicket.id, updatePayload);
-      showNotification(commentMode === 'close' ? 'ปิดเคสสำเร็จ' : commentMode === 'reject' ? 'Ticket rejected' : 'Comment added', 'success');
+      showNotification(commentMode === 'close' ? 'ปิดเคสสำเร็จ' : commentMode === 'reject' ? 'ปฏิเสธเคสแล้ว' : 'เพิ่มความคิดเห็นแล้ว', 'success');
       if (commentMode === 'close') setConfettiKey(k => k + 1);
       setCommentModalOpen(false); setCommentText(''); setRootCause(''); setSolution(''); setHoldReason(''); setExpectedAt('');
       setSafetyChecks({ plug: null, cable: null, area: null });
@@ -774,14 +777,14 @@ export default function ITServiceDesk() {
   const handleDeleteTicket = async () => {
     try {
       await ticketAPI.deleteTicket(selectedTicket.id);
-      showNotification('Ticket deleted', 'success');
+      showNotification('ลบเคสเรียบร้อย', 'success');
       setSelectedTicket(null); fetchRequests();
     } catch (err) {
       if (err.response?.status === 404) {
-        showNotification('Ticket นี้ถูกลบไปแล้ว', 'info');
+        showNotification('เคสนี้ถูกลบไปแล้ว', 'info');
         setSelectedTicket(null); fetchRequests();
       } else {
-        showNotification('Failed to delete ticket', 'error');
+        showNotification('ลบเคสไม่สำเร็จ', 'error');
       }
     }
   };
@@ -814,11 +817,11 @@ export default function ITServiceDesk() {
         status: 'In Progress',
         comment: 'กลับมาดำเนินการต่อแล้ว'
       });
-      showNotification('Resume เรียบร้อย', 'success');
+      showNotification('เลิกพักเคสเรียบร้อย', 'success');
       setSelectedTicket(null);
       fetchRequests();
     } catch (err) {
-      showNotification('ไม่สามารถ Resume ได้', 'error');
+      showNotification('ไม่สามารถเลิกพักเคสได้', 'error');
     }
   };
 
@@ -1015,8 +1018,8 @@ export default function ITServiceDesk() {
                 <BookOpen className="w-4 h-4" /> คู่มือการใช้งาน
               </a>
 
-              {/* Tab Toggles - pill group */}
-              <div className="flex rounded-full border border-line bg-paper p-1 gap-1">
+              {/* Tab Toggles - pill group (บนมือถือเท่านั้น: บนเดสก์ท็อปใช้เมนู sidebar แทน) */}
+              <div className="flex md:hidden rounded-full border border-line bg-paper p-1 gap-1">
                 {isStaffRole && <button onClick={() => navigate('/?view=all')} className={`px-4 py-1.5 rounded-full text-xs font-semibold whitespace-nowrap transition-all ${currentView === 'all' ? 'bg-ink text-white shadow-soft' : 'text-ink-soft hover:bg-surface'}`}>All Tickets</button>}
                 <button onClick={() => navigate('/?view=mine')} className={`px-4 py-1.5 rounded-full text-xs font-semibold whitespace-nowrap transition-all ${currentView === 'mine' ? 'bg-ink text-white shadow-soft' : 'text-ink-soft hover:bg-surface'}`}>My Tickets</button>
                 {isITStaff && (
@@ -1140,7 +1143,7 @@ export default function ITServiceDesk() {
                 <Filter className="w-3.5 h-3.5" />
                 ตัวกรอง
                 {activeFilterCount > 0 && (
-                  <span className="bg-surface text-ink rounded-full px-1.5 py-0.5 text-[10px] font-bold">{activeFilterCount}</span>
+                  <span className="bg-surface text-ink rounded-full px-1.5 py-0.5 text-xs font-bold">{activeFilterCount}</span>
                 )}
               </button>
 
@@ -1161,15 +1164,6 @@ export default function ITServiceDesk() {
                 </button>
               )}
 
-              <SavedViews
-                hasActive={activeFilterCount > 0 || !!searchQuery}
-                current={{ searchQuery, filterStatus, filterPriority, filterType, filterSubtype, filterAssignee, filterDate }}
-                onApply={(f) => {
-                  setSearchQuery(f.searchQuery || ''); setFilterStatus(f.filterStatus || ''); setFilterPriority(f.filterPriority || '');
-                  setFilterType(f.filterType || ''); setFilterSubtype(f.filterSubtype || ''); setFilterAssignee(f.filterAssignee || ''); setFilterDate(f.filterDate || '');
-                }}
-              />
-
               <span className="ml-auto text-xs font-semibold text-muted">พบ {filteredRequests.length} รายการ</span>
               <button
                 type="button"
@@ -1185,7 +1179,7 @@ export default function ITServiceDesk() {
             {showFilter && (
               <div className="bg-surface rounded-lg border border-line shadow-soft p-4 mb-5 grid grid-cols-2 md:grid-cols-6 gap-4">
                 <div>
-                  <label className="block text-[10px] font-bold text-muted mb-1.5">สถานะ</label>
+                  <label className="block text-xs font-bold text-muted mb-1.5">สถานะ</label>
                   <select value={filterStatus} onChange={e => setFilterStatus(e.target.value)}
                     className="w-full bg-paper border border-line rounded-lg p-2 text-xs font-medium text-ink-soft focus:outline-none focus:border-blue-500">
                     <option value="">All Statuses</option>
@@ -1193,7 +1187,7 @@ export default function ITServiceDesk() {
                   </select>
                 </div>
                 <div>
-                  <label className="block text-[10px] font-bold text-muted mb-1.5">ความเร่งด่วน</label>
+                  <label className="block text-xs font-bold text-muted mb-1.5">ความเร่งด่วน</label>
                   <select value={filterPriority} onChange={e => setFilterPriority(e.target.value)}
                     className="w-full bg-paper border border-line rounded-lg p-2 text-xs font-medium text-ink-soft focus:outline-none focus:border-blue-500">
                     <option value="">All Priorities</option>
@@ -1201,7 +1195,7 @@ export default function ITServiceDesk() {
                   </select>
                 </div>
                 <div>
-                  <label className="block text-[10px] font-bold text-muted mb-1.5">Request Type</label>
+                  <label className="block text-xs font-bold text-muted mb-1.5">Request Type</label>
                   <select value={filterType} onChange={e => setFilterType(e.target.value)}
                     className="w-full bg-paper border border-line rounded-lg p-2 text-xs font-medium text-ink-soft focus:outline-none focus:border-blue-500">
                     <option value="">All Types</option>
@@ -1209,7 +1203,7 @@ export default function ITServiceDesk() {
                   </select>
                 </div>
                 <div>
-                  <label className="block text-[10px] font-bold text-muted mb-1.5">Sub-type</label>
+                  <label className="block text-xs font-bold text-muted mb-1.5">Sub-type</label>
                   <select value={filterSubtype} onChange={e => setFilterSubtype(e.target.value)}
                     disabled={uniqueSubtypes.length === 0}
                     className="w-full bg-paper border border-line rounded-lg p-2 text-xs font-medium text-ink-soft focus:outline-none focus:border-blue-500 disabled:opacity-40 disabled:cursor-not-allowed">
@@ -1218,7 +1212,7 @@ export default function ITServiceDesk() {
                   </select>
                 </div>
                 <div>
-                  <label className="block text-[10px] font-bold text-muted mb-1.5">Assignee</label>
+                  <label className="block text-xs font-bold text-muted mb-1.5">Assignee</label>
                   <select value={filterAssignee} onChange={e => setFilterAssignee(e.target.value)}
                     className="w-full bg-paper border border-line rounded-lg p-2 text-xs font-medium text-ink-soft focus:outline-none focus:border-blue-500">
                     <option value="">All Assignees</option>
@@ -1227,7 +1221,7 @@ export default function ITServiceDesk() {
                   </select>
                 </div>
                 <div>
-                  <label className="block text-[10px] font-bold text-muted mb-1.5">วันที่สร้าง</label>
+                  <label className="block text-xs font-bold text-muted mb-1.5">วันที่สร้าง</label>
                   <select value={filterDate} onChange={e => setFilterDate(e.target.value)}
                     className="w-full bg-paper border border-line rounded-lg p-2 text-xs font-medium text-ink-soft focus:outline-none focus:border-blue-500">
                     <option value="">Any Time</option>
@@ -1236,12 +1230,24 @@ export default function ITServiceDesk() {
                     <option value="month">This Month</option>
                   </select>
                 </div>
+                {/* มุมมองที่บันทึกไว้ อยู่ในตัวกรองเพื่อไม่ให้แถวเครื่องมือหลักแน่น */}
+                <div className="col-span-2 md:col-span-6 flex flex-wrap items-center justify-between gap-3 border-t border-line pt-3">
+                  <span className="text-xs font-bold text-muted">มุมมองที่บันทึกไว้</span>
+                  <SavedViews
+                    hasActive={activeFilterCount > 0 || !!searchQuery}
+                    current={{ searchQuery, filterStatus, filterPriority, filterType, filterSubtype, filterAssignee, filterDate }}
+                    onApply={(f) => {
+                      setSearchQuery(f.searchQuery || ''); setFilterStatus(f.filterStatus || ''); setFilterPriority(f.filterPriority || '');
+                      setFilterType(f.filterType || ''); setFilterSubtype(f.filterSubtype || ''); setFilterAssignee(f.filterAssignee || ''); setFilterDate(f.filterDate || '');
+                    }}
+                  />
+                </div>
               </div>
             )}
 
             {showFilter && (
               <div className="bg-surface rounded-lg border border-line shadow-soft p-4 mb-5">
-                <label className="block text-[10px] font-bold text-muted mb-1.5">
+                <label className="block text-xs font-bold text-muted mb-1.5">
                   ดูข้อมูลย้อนหลัง (เฉพาะเคสที่ปิด/ยกเลิกแล้ว — เคสที่ยังไม่ปิดแสดงเสมออยู่แล้ว)
                 </label>
                 <div className="flex flex-wrap items-center gap-2">
@@ -1256,7 +1262,7 @@ export default function ITServiceDesk() {
                       รีเซ็ต (กลับไปดู 180 วันล่าสุด)
                     </button>
                   )}
-                  <span className="text-[10px] text-muted ml-auto">
+                  <span className="text-xs text-muted ml-auto">
                     {historyStartDate || historyEndDate ? '' : 'ค่าเริ่มต้น: 180 วันล่าสุด'}
                   </span>
                 </div>
@@ -1288,7 +1294,7 @@ export default function ITServiceDesk() {
                     >
                       <span aria-hidden="true" className={`absolute inset-x-0 top-0 h-1 ${getPriorityStripe(req.priority)}`} />
                       <div className="flex justify-between items-start mb-3">
-                        <span className={`inline-flex items-center gap-1 whitespace-nowrap px-2 py-0.5 rounded-lg text-[10px] font-bold border ${getPriorityStyle(req.priority)}`}>
+                        <span className={`inline-flex items-center gap-1 whitespace-nowrap px-2 py-0.5 rounded-lg text-xs font-bold border ${getPriorityStyle(req.priority)}`}>
                           {renderPriorityIcon(req.priority)}
                           {getPriorityLabel(req.priority)}
                         </span>
@@ -1317,7 +1323,7 @@ export default function ITServiceDesk() {
                           <span className="truncate">{requestType}</span>
                         </span>
                         {req.problem_subtype_name && (
-                          <span className="text-[10px] text-muted pl-5 truncate">
+                          <span className="text-xs text-muted pl-5 truncate">
                             › {req.problem_subtype_name}
                           </span>
                         )}
@@ -1339,13 +1345,13 @@ export default function ITServiceDesk() {
                           </div>
 
                           <div className="flex items-center gap-1">
-                            <span className="text-[10px] text-muted">Assigned:</span>
+                            <span className="text-xs text-muted">Assigned:</span>
                             {req.empCode_assigned ? (
-                              <span className="text-indigo-700 bg-indigo-50 px-2 py-0.5 rounded-lg border border-indigo-200 text-[10px] font-semibold">
+                              <span className="text-indigo-700 bg-indigo-50 px-2 py-0.5 rounded-lg border border-indigo-200 text-xs font-semibold">
                                 {req.assigned_name?.split(' ')[0] || req.empCode_assigned}
                               </span>
                             ) : (
-                              <span className="text-muted bg-paper px-2 py-0.5 rounded-lg border border-line border-dashed text-[10px] font-medium">
+                              <span className="text-muted bg-paper px-2 py-0.5 rounded-lg border border-line border-dashed text-xs font-medium">
                                 Unassigned
                               </span>
                             )}
@@ -1361,7 +1367,7 @@ export default function ITServiceDesk() {
               /* --- LIST VIEW LAYOUT (Formal Table) --- */
               <div className="bg-surface border border-line rounded-lg shadow-soft overflow-x-auto animate-in fade-in">
                 <table className="w-full text-left text-sm border-collapse min-w-[1000px]">
-                  <thead className="bg-paper border-b border-line text-ink-soft text-[11px] font-semibold tracking-wider">
+                  <thead className="bg-paper border-b border-line text-ink-soft text-xs font-semibold tracking-wider">
                     <tr>
                       <th className="w-1 p-0"></th>
                       <th className="pl-4 pr-2 py-3 cursor-pointer hover:text-ink transition-colors" onClick={() => handleSort('priority')}>ความเร่งด่วน<SortIcon field="priority" /></th>
@@ -1390,7 +1396,7 @@ export default function ITServiceDesk() {
 
                           {/* Priority */}
                           <td className="pl-4 pr-2 py-3">
-                            <span className={`inline-flex items-center gap-1 whitespace-nowrap px-2 py-1 rounded-lg text-[10px] font-bold border ${getPriorityStyle(req.priority)}`}>
+                            <span className={`inline-flex items-center gap-1 whitespace-nowrap px-2 py-1 rounded-lg text-xs font-bold border ${getPriorityStyle(req.priority)}`}>
                               {renderPriorityIcon(req.priority)}
                               {getPriorityLabel(req.priority)}
                             </span>
@@ -1413,7 +1419,7 @@ export default function ITServiceDesk() {
                             <p title={req.project_name} className="font-medium text-ink group-hover:text-blue-600 transition-colors line-clamp-1">
                               {req.project_name}
                             </p>
-                            <p className="text-[11px] text-muted mt-1 flex items-center gap-1 truncate">
+                            <p className="text-xs text-muted mt-1 flex items-center gap-1 truncate">
                               <span className="[&_svg]:w-3 [&_svg]:h-3 text-muted shrink-0">
                                 {getRequestTypeIcon(req.problem_type_name || req.request_type)}
                               </span>
@@ -1431,7 +1437,7 @@ export default function ITServiceDesk() {
                           </td>
 
                           {/* Location */}
-                          <td className="w-[180px] min-w-[180px] px-3 py-3 text-[11px] text-ink-soft">
+                          <td className="w-[180px] min-w-[180px] px-3 py-3 text-xs text-ink-soft">
                             <span className="flex items-start gap-1">
                               <MapPin className="w-3.5 h-3.5 text-muted shrink-0" />
                               <span className="flex min-w-0 max-w-[160px] flex-col leading-4">
@@ -1442,12 +1448,12 @@ export default function ITServiceDesk() {
                           </td>
 
                           {/* Requester */}
-                          <td className="px-3 py-3 text-[11px] text-ink-soft">
+                          <td className="px-3 py-3 text-xs text-ink-soft">
                             <span className="text-slate-700">{req.requester_name?.split(' ')[0] || req.empCode_created}</span>
                           </td>
 
                           {/* In Charge */}
-                          <td className="px-3 py-3 text-[11px]">
+                          <td className="px-3 py-3 text-xs">
                             {req.empCode_assigned ? (
                               <span className="inline-flex font-semibold text-indigo-700 bg-indigo-50 border border-indigo-200 px-2 py-1 rounded-lg truncate max-w-[120px]">
                                 {req.assigned_name?.split(' ')[0] || req.empCode_assigned}
@@ -1623,7 +1629,7 @@ export default function ITServiceDesk() {
                     >
                       <Upload className="w-3.5 h-3.5" /> เลือกรูป
                     </button>
-                    <p className="mt-2 text-[11px] text-muted">JPG, PNG, GIF ไม่เกิน 5MB ต่อรูป · วาง (Ctrl+V) ได้ด้วย</p>
+                    <p className="mt-2 text-xs text-muted">JPG, PNG, GIF ไม่เกิน 5MB ต่อรูป · วาง (Ctrl+V) ได้ด้วย</p>
                     {closingMessage && (
                       <p role="alert" className="mt-2 text-xs font-semibold text-rose-700">{closingMessage}</p>
                     )}
@@ -1647,19 +1653,22 @@ export default function ITServiceDesk() {
                   </div>
                 </div>
 
-                {/* ผู้ช่วยในเคส (ไม่บังคับ) */}
-                <div className="rounded-lg border border-line bg-paper p-4">
+                {/* ผู้ช่วยในเคส (ไม่บังคับ) - พับได้ */}
+                <details className="group rounded-lg border border-line bg-paper p-4">
+                  <summary className="cursor-pointer list-none [&::-webkit-details-marker]:hidden">
                   <div className="flex items-start justify-between gap-3 mb-3">
                     <div>
                       <p className="text-xs font-bold text-ink-soft">ผู้ช่วยในเคส <span className="text-muted font-normal">(ไม่บังคับ)</span></p>
-                      <p className="text-[11px] text-muted mt-0.5">ติ๊กเจ้าหน้าที่ที่ช่วยแก้ไข ระบบจะบันทึกก่อนปิดเคส</p>
+                      <p className="text-xs text-muted mt-0.5">ติ๊กเจ้าหน้าที่ที่ช่วยแก้ไข ระบบจะบันทึกก่อนปิดเคส</p>
                     </div>
                     {closeHelpers.length > 0 && (
-                      <span className="shrink-0 rounded-lg bg-indigo-100 px-2.5 py-1 text-[10px] font-bold text-indigo-700 border border-indigo-200">
+                      <span className="shrink-0 rounded-lg bg-indigo-100 px-2.5 py-1 text-xs font-bold text-indigo-700 border border-indigo-200">
                         เลือกแล้ว {closeHelpers.length} คน
                       </span>
                     )}
                   </div>
+                  </summary>
+                  <div className="mt-1">
                   <button
                     ref={helperBtnRef}
                     type="button"
@@ -1704,17 +1713,18 @@ export default function ITServiceDesk() {
                             />
                             <EmployeeAvatar empCode={s.empCode} name={s.name} size={32} />
                             <span className="min-w-0 flex-1 truncate text-sm font-semibold text-ink">{s.name}</span>
-                            <span className="shrink-0 text-[11px] text-muted">{s.empCode}</span>
+                            <span className="shrink-0 text-xs text-muted">{s.empCode}</span>
                           </label>
                         );
                       })}
-                      {itStaffOptions.length === 0 && <p className="px-3 py-4 text-center text-[11px] text-muted">กำลังโหลดรายชื่อ...</p>}
-                      {itStaffOptions.length > 0 && helperCandidates.length === 0 && <p className="px-3 py-4 text-center text-[11px] text-muted">ไม่มีรายชื่อให้เลือก</p>}
-                      {helperCandidates.length > 0 && helperShown.length === 0 && <p className="px-3 py-4 text-center text-[11px] text-muted">ไม่พบ "{helperQuery}"</p>}
+                      {itStaffOptions.length === 0 && <p className="px-3 py-4 text-center text-xs text-muted">กำลังโหลดรายชื่อ...</p>}
+                      {itStaffOptions.length > 0 && helperCandidates.length === 0 && <p className="px-3 py-4 text-center text-xs text-muted">ไม่มีรายชื่อให้เลือก</p>}
+                      {helperCandidates.length > 0 && helperShown.length === 0 && <p className="px-3 py-4 text-center text-xs text-muted">ไม่พบ "{helperQuery}"</p>}
                     </div>,
                     document.body
                   )}
-                </div>
+                  </div>
+                </details>
                 </div>
 
                 <div className="space-y-4">
@@ -1729,10 +1739,10 @@ export default function ITServiceDesk() {
                         <label className="block text-xs font-bold text-ink">
                           เช็คความปลอดภัยก่อนทำงาน <span className="text-rose-500">*</span>
                         </label>
-                        <p className="text-[11px] text-ink-soft mt-0.5">เลือกผลให้ครบทั้ง 3 ข้อก่อนกดปิดเคส</p>
+                        <p className="text-xs text-ink-soft mt-0.5">เลือกผลให้ครบทั้ง 3 ข้อก่อนกดปิดเคส</p>
                       </div>
                     </div>
-                    <span className={`shrink-0 rounded-lg px-2.5 py-1 text-[10px] font-bold border ${allSafetyChecked ? 'bg-emerald-100 text-emerald-700 border-emerald-200' : 'bg-amber-100 text-amber-700 border-amber-200'}`}>
+                    <span className={`shrink-0 rounded-lg px-2.5 py-1 text-xs font-bold border ${allSafetyChecked ? 'bg-emerald-100 text-emerald-700 border-emerald-200' : 'bg-amber-100 text-amber-700 border-amber-200'}`}>
                       {SAFETY_CHECK_ITEMS.filter(i => safetyChecks[i.key] != null).length}/{SAFETY_CHECK_ITEMS.length}
                     </span>
                   </div>
@@ -1745,7 +1755,7 @@ export default function ITServiceDesk() {
                       >
                         <div className="min-w-0 mb-2">
                           <p className="text-xs font-bold text-ink">{idx + 1}. {item.label}</p>
-                          <p className="text-[11px] text-muted mt-0.5">{item.hint}</p>
+                          <p className="text-xs text-muted mt-0.5">{item.hint}</p>
                         </div>
                         <div role="radiogroup" aria-label={item.label} className="grid grid-cols-3 gap-1.5">
                           {SAFETY_OPTIONS.map(opt => {
@@ -1774,10 +1784,10 @@ export default function ITServiceDesk() {
                   <div className="flex items-start justify-between gap-3 mb-3">
                     <div>
                       <label className="block text-xs font-bold text-ink-soft">อุปกรณ์ที่ใช้กับเคส <span className="text-muted font-normal">(ไม่บังคับ)</span></label>
-                      <p className="text-[11px] text-muted mt-0.5">เลือกประเภทแล้วเลือกอุปกรณ์จากสต็อก หากมีการเบิกใช้</p>
+                      <p className="text-xs text-muted mt-0.5">เลือกประเภทแล้วเลือกอุปกรณ์จากสต็อก หากมีการเบิกใช้</p>
                     </div>
                     {selectedStockItems.length > 0 && (
-                      <span className="shrink-0 rounded-lg bg-blue-100 px-2.5 py-1 text-[10px] font-bold text-blue-700 border border-blue-200">
+                      <span className="shrink-0 rounded-lg bg-blue-100 px-2.5 py-1 text-xs font-bold text-blue-700 border border-blue-200">
                         เลือกแล้ว {selectedStockItems.length} รายการ
                       </span>
                     )}
@@ -1801,7 +1811,7 @@ export default function ITServiceDesk() {
                           </div>
                           <div className="flex-1 min-w-0">
                             <p className="text-xs font-bold text-ink truncate">{item.productName}</p>
-                            <p className="text-[10px] text-muted">{item.deviceType}{item.serialNumber ? ` • S/N: ${item.serialNumber} • ${item.fixedAssetCode}` : ''}</p>
+                            <p className="text-xs text-muted">{item.deviceType}{item.serialNumber ? ` • S/N: ${item.serialNumber} • ${item.fixedAssetCode}` : ''}</p>
                           </div>
                           {item.deviceType !== 'Asset' && (
                             <input type="number" min="1" value={item.qty}
@@ -1953,7 +1963,7 @@ export default function ITServiceDesk() {
                               </div>
                               <div className="p-2.5">
                                 <p className="text-xs font-bold text-ink-soft truncate">{p.ProductName}</p>
-                                <p className="text-[10px] text-muted mt-0.5">
+                                <p className="text-xs text-muted mt-0.5">
                                   คงเหลือ {p.CurrentStock}
                                   {p.LastPrice != null ? ` • ฿${Number(p.LastPrice).toLocaleString('th-TH')}` : ''}
                                 </p>
@@ -2036,7 +2046,7 @@ export default function ITServiceDesk() {
                             </div>
                             <div className="p-2.5">
                               <p className="text-xs font-bold text-ink-soft truncate">{p.ProductName}</p>
-                              <p className="text-[10px] text-muted mt-0.5">
+                              <p className="text-xs text-muted mt-0.5">
                                 คงเหลือ {p.CurrentStock}
                                 {p.LastPrice != null ? ` • ฿${Number(p.LastPrice).toLocaleString('th-TH')}` : ''}
                               </p>
@@ -2112,11 +2122,11 @@ export default function ITServiceDesk() {
             setIsSubmittingTicket(true);
             try {
               await ticketAPI.createTicket(payload);
-              showNotification('Request submitted successfully!', 'success');
+              showNotification('ส่งคำขอเรียบร้อยแล้ว', 'success');
               setIsModalOpen(false);
               fetchRequests();
             } catch (error) {
-              showNotification('Failed to submit request', 'error');
+              showNotification('ส่งคำขอไม่สำเร็จ', 'error');
             } finally {
               isSubmittingRef.current = false;
               setIsSubmittingTicket(false);

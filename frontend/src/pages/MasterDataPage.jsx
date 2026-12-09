@@ -1,5 +1,5 @@
 // frontend/src/pages/MasterDataPage.jsx
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import Sidebar from '../components/Sidebar';
@@ -75,9 +75,11 @@ export default function MasterDataPage() {
     }
   };
 
+  const notifyTimerRef = useRef(null);
   const notify = (msg, type = 'success') => {
     setNotification({ message: msg, type });
-    setTimeout(() => setNotification(null), 3000);
+    clearTimeout(notifyTimerRef.current);
+    notifyTimerRef.current = setTimeout(() => setNotification(null), 3000);
   };
 
   const section = SECTIONS.find(s => s.key === activeSection);
@@ -203,7 +205,7 @@ export default function MasterDataPage() {
               </div>
               <div>
                 <h1 className="text-xl font-bold text-ink tracking-tight">Master Data</h1>
-                <p className="text-[11px] font-semibold text-muted mt-0.5">จัดการตัวเลือกของระบบ</p>
+                <p className="text-xs font-semibold text-muted mt-0.5">จัดการตัวเลือกของระบบ</p>
               </div>
             </div>
           </header>
@@ -212,7 +214,7 @@ export default function MasterDataPage() {
 
             {/* Left Nav Menu */}
             <div className="w-full md:w-64 bg-paper border-b md:border-b-0 md:border-r border-line p-2 md:p-4 flex flex-row md:flex-col gap-1 shrink-0 overflow-x-auto md:overflow-y-auto custom-scrollbar">
-              <p className="hidden md:block text-[10px] font-bold text-muted mb-2 px-2">Data Categories</p>
+              <p className="hidden md:block text-xs font-bold text-muted mb-2 px-2">Data Categories</p>
               {SECTIONS.map(s => {
                 const isActive = activeSection === s.key;
                 return (
@@ -223,7 +225,7 @@ export default function MasterDataPage() {
                       }`}
                   >
                     <span>{s.label}</span>
-                    <span className={`text-[10px] px-2 py-0.5 rounded-lg font-bold ${isActive ? 'bg-blue-700 text-white' : 'bg-paper text-muted'
+                    <span className={`text-xs px-2 py-0.5 rounded-lg font-bold ${isActive ? 'bg-blue-700 text-white' : 'bg-paper text-muted'
                       }`}>
                       {(data[s.key] || []).length}
                     </span>
@@ -262,7 +264,7 @@ export default function MasterDataPage() {
                     <div className="flex flex-wrap gap-3 items-end">
                       {section.hasParent && (
                         <div className="flex flex-col gap-1">
-                          <label className="text-[10px] font-bold text-muted">{section.parentLabel} <span className="text-rose-500">*</span></label>
+                          <label className="text-xs font-bold text-muted">{section.parentLabel} <span className="text-rose-500">*</span></label>
                           <select
                             value={addForm.parent_id}
                             onChange={e => setAddForm(f => ({ ...f, parent_id: e.target.value }))}
@@ -275,7 +277,7 @@ export default function MasterDataPage() {
                       )}
 
                       <div className="flex flex-col gap-1 flex-1 min-w-[220px]">
-                        <label className="text-[10px] font-bold text-muted">ชื่อรายการ <span className="text-rose-500">*</span></label>
+                        <label className="text-xs font-bold text-muted">ชื่อรายการ <span className="text-rose-500">*</span></label>
                         <input
                           value={addForm.name}
                           onChange={e => setAddForm(f => ({ ...f, name: e.target.value }))}
@@ -287,7 +289,7 @@ export default function MasterDataPage() {
 
                       {!section.hasParent && (
                         <div className="flex flex-col gap-1">
-                          <label className="text-[10px] font-bold text-muted text-center">Icon</label>
+                          <label className="text-xs font-bold text-muted text-center">Icon</label>
                           <input
                             value={addForm.icon}
                             onChange={e => setAddForm(f => ({ ...f, icon: e.target.value }))}
@@ -308,7 +310,7 @@ export default function MasterDataPage() {
                 <div className="bg-white rounded-lg border border-line shadow-soft overflow-hidden">
 
                   {/* Table Header */}
-                  <div className="grid grid-cols-12 px-5 py-3 bg-paper border-b border-line text-[10px] font-bold text-muted">
+                  <div className="grid grid-cols-12 px-5 py-3 bg-paper border-b border-line text-xs font-bold text-muted">
                     <div className="col-span-1">ID</div>
                     {section.hasParent && <div className="col-span-3">{section.parentLabel}</div>}
                     <div className={section.hasParent ? 'col-span-6' : 'col-span-7'}>Name</div>
@@ -338,11 +340,11 @@ export default function MasterDataPage() {
                                   setInlineAddParentId(current => current === parent.id ? null : parent.id);
                                   setInlineSubName('');
                                 }}
-                                className="flex items-center gap-1 px-2 py-1 text-[10px] font-semibold text-blue-700 bg-white border border-blue-200 hover:bg-blue-50 rounded-lg transition-colors"
+                                className="flex items-center gap-1 px-2 py-1 text-xs font-semibold text-blue-700 bg-white border border-blue-200 hover:bg-blue-50 rounded-lg transition-colors"
                               >
                                 <Plus className="w-3 h-3" /> เพิ่ม Sub
                               </button>
-                              <span className="text-[10px] font-bold text-muted bg-white px-2 py-0.5 rounded-lg border border-line">{children.length} รายการ</span>
+                              <span className="text-xs font-bold text-muted bg-white px-2 py-0.5 rounded-lg border border-line">{children.length} รายการ</span>
                             </div>
                           </div>
 
@@ -502,7 +504,7 @@ function ItemRow({ item, section, editItem, setEditItem, handleEdit, handleDelet
           <span className={`text-xs font-semibold ${isActive ? 'text-ink' : 'text-muted line-through'}`}>{item.name}</span>
         )}
         {!isActive && !isEditing && (
-          <span className="ml-2 align-middle text-[10px] font-bold text-rose-600 bg-rose-50 border border-rose-200 px-1.5 py-0.5 rounded-lg no-underline">ปิดใช้งาน</span>
+          <span className="ml-2 align-middle text-xs font-bold text-rose-600 bg-rose-50 border border-rose-200 px-1.5 py-0.5 rounded-lg no-underline">ปิดใช้งาน</span>
         )}
       </div>
 
@@ -523,8 +525,8 @@ function ItemRow({ item, section, editItem, setEditItem, handleEdit, handleDelet
       <div className="col-span-2 flex justify-end gap-1.5">
         {isEditing ? (
           <>
-            <button onClick={handleEdit} className="p-1.5 bg-emerald-100 text-emerald-700 rounded-lg hover:bg-emerald-200 transition-colors"><Check className="w-3.5 h-3.5" /></button>
-            <button onClick={() => setEditItem(null)} className="p-1.5 bg-paper text-ink-soft rounded-lg hover:bg-slate-200 transition-colors"><X className="w-3.5 h-3.5" /></button>
+            <button onClick={handleEdit} className="p-2 bg-emerald-100 text-emerald-700 rounded-lg hover:bg-emerald-200 transition-colors"><Check className="w-3.5 h-3.5" /></button>
+            <button onClick={() => setEditItem(null)} className="p-2 bg-paper text-ink-soft rounded-lg hover:bg-slate-200 transition-colors"><X className="w-3.5 h-3.5" /></button>
           </>
         ) : (
           <div className="opacity-100 md:opacity-0 md:group-hover:opacity-100 transition-opacity flex gap-1.5">
@@ -533,7 +535,7 @@ function ItemRow({ item, section, editItem, setEditItem, handleEdit, handleDelet
               disabled={myIdx === 0}
               onClick={() => onReorder(groupItems, item.id, groupItems[myIdx - 1].id)}
               aria-label={`ย้าย ${item.name} ขึ้น`}
-              className="p-1.5 text-muted bg-white border border-line hover:text-blue-600 hover:bg-blue-50 rounded-lg transition-colors disabled:opacity-30 disabled:cursor-not-allowed"
+              className="p-2 text-muted bg-white border border-line hover:text-blue-600 hover:bg-blue-50 rounded-lg transition-colors disabled:opacity-30 disabled:cursor-not-allowed"
             >
               <ArrowUp className="w-3 h-3" />
             </button>
@@ -542,7 +544,7 @@ function ItemRow({ item, section, editItem, setEditItem, handleEdit, handleDelet
               disabled={myIdx === groupItems.length - 1}
               onClick={() => onReorder(groupItems, item.id, groupItems[myIdx + 1].id)}
               aria-label={`ย้าย ${item.name} ลง`}
-              className="p-1.5 text-muted bg-white border border-line hover:text-blue-600 hover:bg-blue-50 rounded-lg transition-colors disabled:opacity-30 disabled:cursor-not-allowed"
+              className="p-2 text-muted bg-white border border-line hover:text-blue-600 hover:bg-blue-50 rounded-lg transition-colors disabled:opacity-30 disabled:cursor-not-allowed"
             >
               <ArrowDown className="w-3 h-3" />
             </button>
@@ -555,11 +557,8 @@ function ItemRow({ item, section, editItem, setEditItem, handleEdit, handleDelet
             >
               {isActive ? <PowerOff className="w-3 h-3" /> : <Power className="w-3 h-3" />}
             </button>
-            <button onClick={() => setEditItem({ ...item })} className="p-1.5 text-muted bg-white border border-line hover:text-blue-600 hover:bg-blue-50 rounded-lg transition-colors">
+            <button onClick={() => setEditItem({ ...item })} className="p-2 text-muted bg-white border border-line hover:text-blue-600 hover:bg-blue-50 rounded-lg transition-colors">
               <Pencil className="w-3 h-3" />
-            </button>
-            <button onClick={() => handleDelete(item.id)} className="p-1.5 text-muted bg-white border border-line hover:text-rose-600 hover:bg-rose-50 rounded-lg transition-colors">
-              <Trash2 className="w-3 h-3" />
             </button>
           </div>
         )}

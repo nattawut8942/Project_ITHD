@@ -918,7 +918,7 @@ export default function ReportPage() {
                 Reset
               </button>
             )}
-            <p className="w-full text-[11px] text-muted">ตัวกรองวันที่มีผลกับข้อมูลทั้งหน้า โดยอิงวันที่สร้างเคส · คลิกเดือนบนกราฟ Stock เพื่อดูรายการตามวันที่เบิก</p>
+            <p className="w-full text-xs text-muted">ตัวกรองวันที่มีผลกับข้อมูลทั้งหน้า โดยอิงวันที่สร้างเคส · คลิกเดือนบนกราฟ Stock เพื่อดูรายการตามวันที่เบิก</p>
           </div>
           {/* Tabs (Formal Square Style) */}
           <div className="px-6 py-4 bg-white border-b border-line flex gap-2 overflow-x-auto custom-scrollbar shrink-0">
@@ -1003,7 +1003,7 @@ export default function ReportPage() {
                             <div className="min-w-0">
                               <p className="whitespace-nowrap font-display text-3xl font-bold leading-none text-slate-900">{s.value}</p>
                               <p className="mt-2 text-xs font-semibold text-slate-500">{s.label}</p>
-                              <p className="mt-0.5 text-[11px] text-muted">{KPI_HINT[s.label]}</p>
+                              <p className="mt-0.5 text-xs text-muted">{KPI_HINT[s.label]}</p>
                             </div>
                             {i === 0 && <Sparkline values={dailyCounts(filteredByDate, () => true, 14)} stroke="#3b82f6" />}
                           </div>
@@ -1596,7 +1596,7 @@ export default function ReportPage() {
                     <h3 className="text-base font-bold text-ink flex items-center gap-2">
                       <AlertTriangle className="w-5 h-5 text-muted" /> เคสค้างนานที่สุด
                     </h3>
-                    <span className="text-[10px] bg-rose-50 px-2 py-1 rounded-lg text-rose-700 font-bold border border-rose-200">
+                    <span className="text-xs bg-rose-50 px-2 py-1 rounded-lg text-rose-700 font-bold border border-rose-200">
                       {oldestOpenTickets.length} เคส
                     </span>
                   </div>
@@ -1622,7 +1622,7 @@ export default function ReportPage() {
                                 <tr key={t.id} className="hover:bg-paper transition-colors">
                                   <td className="px-6 py-4">
                                     <p className="font-semibold text-ink-soft text-sm truncate max-w-[300px]">{t.project_name}</p>
-                                    <p className="text-[11px] text-muted font-mono mt-0.5">{t.req_id}</p>
+                                    <p className="text-xs text-muted font-mono mt-0.5">{t.req_id}</p>
                                   </td>
                                   <td className="text-sm text-ink-soft">{t.requester_name?.split(' ')[0] || t.empCode_created}</td>
                                   <td className="px-4 py-4">
@@ -1839,7 +1839,7 @@ export default function ReportPage() {
                                     </div>
                                     <div>
                                       <span className="font-semibold text-ink-soft text-sm block">{s.name}</span>
-                                      <span className="text-[11px] text-muted font-mono">รหัส: {s.empCode}</span>
+                                      <span className="text-xs text-muted font-mono">รหัส: {s.empCode}</span>
                                     </div>
                                   </td>
                                   <td className="text-center text-sm font-bold text-ink">{s.total}</td>
@@ -1847,7 +1847,7 @@ export default function ReportPage() {
                                   <td className="text-center text-sm">
                                     <span className={`font-semibold ${s.rate >= 70 ? 'text-emerald-600' : 'text-amber-600'}`}>{s.rate}%</span>
                                   </td>
-                                  <td className="text-center text-sm text-ink-soft">{s.avgDays} <span className="text-[10px]">วัน</span></td>
+                                  <td className="text-center text-sm text-ink-soft">{s.avgDays} <span className="text-xs">วัน</span></td>
                                   <td className="text-center">
                                     <span className={`px-2.5 py-1 rounded-lg text-xs font-bold border ${slaBg(s.sla).replace('bg-', 'bg-').replace('500', '50').replace('400', '50')} ${slaColor(s.sla)} ${slaColor(s.sla).replace('text-', 'border-').replace('600', '200').replace('500', '200')}`}>{s.sla}%</span>
                                   </td>
@@ -1993,7 +1993,7 @@ export default function ReportPage() {
                                     </div>
                                     <div>
                                       <span className="font-semibold text-ink-soft text-sm block">{u.name}</span>
-                                      <span className="text-[11px] text-muted font-mono">รหัส: {u.empCode}</span>
+                                      <span className="text-xs text-muted font-mono">รหัส: {u.empCode}</span>
                                     </div>
                                   </td>
                                   <td className="text-center text-sm font-medium text-ink-soft">{u.cc}</td>
@@ -2055,7 +2055,7 @@ export default function ReportPage() {
                         <div key={i} className={`rounded-lg border p-6 shadow-soft ${s.color}`}>
                           <p className="text-xs font-bold opacity-80 mb-2">{s.label}</p>
                           <p className="text-5xl font-bold my-3">{s.value}</p>
-                          <p className="text-[11px] font-medium opacity-70 mt-2">{s.sub}</p>
+                          <p className="text-xs font-medium opacity-70 mt-2">{s.sub}</p>
                         </div>
                       ))}
                     </div>
@@ -2091,7 +2091,7 @@ export default function ReportPage() {
                                   </td>
                                   <td className="text-center text-sm font-bold text-ink">{t.total}</td>
                                   <td className="text-center text-sm font-medium text-emerald-600">{t.onTime}</td>
-                                  <td className="text-center text-sm text-muted">{t.avgDays} <span className="text-[10px]">วัน</span></td>
+                                  <td className="text-center text-sm text-muted">{t.avgDays} <span className="text-xs">วัน</span></td>
                                   <td className="px-6 py-4 w-[220px]">
                                     <div className="flex items-center gap-3">
                                       <div className="flex-1 h-2 bg-paper rounded-lg overflow-hidden">

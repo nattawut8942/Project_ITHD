@@ -189,7 +189,7 @@ export default function AdminUsersPage() {
                                                         <div className="flex items-center gap-3 min-w-0">
                                                             <EmployeeAvatar empCode={row.empCode} name={row.name} size={48} />
                                                             <div className="min-w-0">
-                                                                <p className="truncate font-semibold text-slate-900">{row.name || '-'}{isSelf && <span className="ml-2 text-[11px] font-semibold text-violet-700">(คุณ)</span>}</p>
+                                                                <p className="truncate font-semibold text-slate-900">{row.name || '-'}{isSelf && <span className="ml-2 text-xs font-semibold text-violet-700">(คุณ)</span>}</p>
                                                                 <p className="truncate text-xs text-slate-500">{row.empCode} · {row.email || 'ไม่มีอีเมล'}</p>
                                                             </div>
                                                         </div>
@@ -211,18 +211,18 @@ export default function AdminUsersPage() {
                                                                     <option key={key} value={key}>{m.label}</option>
                                                                 ))}
                                                             </select>
-                                                            <span className={`hidden xl:inline-flex rounded-full border px-2 py-0.5 text-[11px] font-semibold ${meta.pill}`}>{meta.hint}</span>
+                                                            <span className={`hidden xl:inline-flex rounded-full border px-2 py-0.5 text-xs font-semibold ${meta.pill}`}>{meta.hint}</span>
                                                         </div>
                                                     </td>
                                                     <td className="px-4 py-3 text-xs text-slate-600">
                                                         {row.lastLoginAt ? formatThaiDateTime(row.lastLoginAt) : 'ยังไม่เคยเข้าระบบ'}
-                                                        <p className="text-[11px] text-slate-500">รวม {row.loginCount} ครั้ง</p>
+                                                        <p className="text-xs text-slate-500">รวม {row.loginCount} ครั้ง</p>
                                                     </td>
                                                     <td className="px-4 py-3 text-xs text-slate-600">
                                                         {row.roleUpdatedBy ? (
                                                             <>
                                                                 <p className="font-semibold text-slate-700">{row.roleUpdatedBy}</p>
-                                                                <p className="text-[11px] text-slate-500">{row.roleUpdatedAt ? formatThaiDateTime(row.roleUpdatedAt) : ''}</p>
+                                                                <p className="text-xs text-slate-500">{row.roleUpdatedAt ? formatThaiDateTime(row.roleUpdatedAt) : ''}</p>
                                                             </>
                                                         ) : <span className="text-slate-400">-</span>}
                                                     </td>

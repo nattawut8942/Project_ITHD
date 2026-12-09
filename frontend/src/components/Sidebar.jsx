@@ -63,7 +63,7 @@ export default function Sidebar({ user, isITStaff, logout, mobileOpen, setMobile
 
       {/* Count badge (ตัวเลขงานค้าง) */}
       {badge > 0 && (
-        <span className={`ml-auto inline-flex h-5 min-w-[20px] shrink-0 items-center justify-center rounded-full px-1.5 text-[11px] font-bold tabular-nums ${
+        <span className={`ml-auto inline-flex h-5 min-w-[20px] shrink-0 items-center justify-center rounded-full px-1.5 text-xs font-bold tabular-nums ${
           active ? 'bg-white text-ink' : 'bg-amber-400 text-ink'
         }`}>
           {badge > 99 ? '99+' : badge}
@@ -73,7 +73,7 @@ export default function Sidebar({ user, isITStaff, logout, mobileOpen, setMobile
 
       {/* Admin Badge */}
       {adminBadge && !active && (
-        <span className="ml-auto rounded-full bg-surface text-muted px-2 py-0.5 text-[10px] font-semibold border border-line">
+        <span className="ml-auto rounded-full bg-surface text-muted px-2 py-0.5 text-xs font-semibold border border-line">
           Admin
         </span>
       )}
@@ -139,7 +139,7 @@ export default function Sidebar({ user, isITStaff, logout, mobileOpen, setMobile
               <p className="text-muted text-xs truncate mb-1.5">
                 {user?.email || 'no-email@company.com'}
               </p>
-              <span className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-semibold border ${
+              <span className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-semibold border ${
                 user?.role === 'admin'
                   ? 'bg-violet-600 text-white border-violet-600'
                   : isITStaff
@@ -155,20 +155,20 @@ export default function Sidebar({ user, isITStaff, logout, mobileOpen, setMobile
           <div className="mt-4 pt-4 border-t border-line grid grid-cols-2 gap-y-3 gap-x-3 text-left">
             {/* ใส่ col-span-2 ให้ Section เพื่อให้มันอยู่เต็มบรรทัดบน */}
             <div className="col-span-2">
-              <p className="text-muted text-[11px] mb-0.5">Section</p>
+              <p className="text-muted text-xs mb-0.5">Section</p>
               <p className="text-ink-soft font-medium text-xs truncate pr-2" title={user?.sect_long || user?.sect || 'Department'}>
                 {user?.sect_long || user?.sect || 'DEPARTMENT'}
               </p>
             </div>
             {/* Position และ Cost Center จะถูกแบ่งคนละ 50% ในบรรทัดเดียวกันอัตโนมัติ */}
             <div>
-              <p className="text-muted text-[11px] mb-0.5">Position</p>
+              <p className="text-muted text-xs mb-0.5">Position</p>
               <p className="text-ink-soft font-medium text-xs truncate">
                 {user?.Position || 'POSITION'}
               </p>
             </div>
             <div>
-              <p className="text-muted text-[11px] mb-0.5">Cost Center</p>
+              <p className="text-muted text-xs mb-0.5">Cost Center</p>
               <p className="text-ink-soft font-medium text-xs truncate">
                 {user?.cost_center || 'N/A'}
               </p>
@@ -180,7 +180,7 @@ export default function Sidebar({ user, isITStaff, logout, mobileOpen, setMobile
         <div className="flex-1 overflow-y-auto py-4 custom-scrollbar">
           
           <div className="px-4 mb-4">
-            <h3 className="px-3 text-[11px] font-semibold text-muted mb-2">
+            <h3 className="px-3 text-xs font-semibold text-muted mb-2">
               General
             </h3>
             <nav className="space-y-0.5">
@@ -220,7 +220,7 @@ export default function Sidebar({ user, isITStaff, logout, mobileOpen, setMobile
 
           {isITStaff && (
             <div className="px-4 mb-4">
-              <h3 className="px-3 text-[11px] font-semibold text-muted mb-2">
+              <h3 className="px-3 text-xs font-semibold text-muted mb-2">
                 Admin Tools
               </h3>
               <nav className="space-y-0.5">
@@ -273,10 +273,10 @@ export default function Sidebar({ user, isITStaff, logout, mobileOpen, setMobile
           </button>
 
           <div className="text-center flex flex-col items-center justify-center">
-            <span className="text-[11px] text-muted mb-1">
+            <span className="text-xs text-muted mb-1">
               Developed By
             </span>
-            <span className="text-[11px] font-semibold text-ink-soft bg-paper px-2 py-0.5 rounded-full border border-line">
+            <span className="text-xs font-semibold text-ink-soft bg-paper px-2 py-0.5 rounded-full border border-line">
               NATTHAWUT.Y
             </span>
           </div>

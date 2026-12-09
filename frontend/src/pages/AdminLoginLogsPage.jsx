@@ -344,7 +344,7 @@ function TicketTable({ items }) {
                     <td className="px-4 py-3 whitespace-nowrap text-slate-700">{formatThaiDateTime(row.createdAt)}</td>
                     <td className="px-4 py-3">
                         <p className="font-mono text-xs font-semibold text-slate-900">{row.reqId || '-'}</p>
-                        <p className="max-w-[200px] truncate text-[11px] text-slate-500" title={row.projectName || ''}>{row.projectName || ''}</p>
+                        <p className="max-w-[200px] truncate text-xs text-slate-500" title={row.projectName || ''}>{row.projectName || ''}</p>
                     </td>
                     <td className="px-4 py-3 text-slate-800">{getActionLabel(row.actionType)}</td>
                     <td className="px-4 py-3 text-slate-700">{row.actorName || row.actorEmpCode || '-'}</td>

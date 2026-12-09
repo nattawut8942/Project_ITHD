@@ -252,16 +252,16 @@ export default function OpenTicketModal({ user, onClose, onSubmit, isSubmittingT
                                 </div>
                             )}
                             <div className="min-w-0">
-                                <p className="text-[11px] font-semibold text-muted">ผู้แจ้ง</p>
+                                <p className="text-xs font-semibold text-muted">ผู้แจ้ง</p>
                                 <p className="text-sm font-bold text-ink truncate">{user?.name || 'ไม่ทราบชื่อ'}</p>
                             </div>
                         </div>
                         <div className="min-w-0 flex-1 basis-40">
-                            <p className="text-[11px] font-semibold text-muted">แผนก</p>
+                            <p className="text-xs font-semibold text-muted">แผนก</p>
                             <p className="text-sm font-semibold text-ink-soft truncate">{user?.sect_long || user?.sect || '-'}</p>
                         </div>
                         <div className="min-w-0 flex-1 basis-40">
-                            <p className="text-[11px] font-semibold text-muted">อีเมล</p>
+                            <p className="text-xs font-semibold text-muted">อีเมล</p>
                             <p className="text-sm font-semibold text-ink-soft truncate">{user?.email || 'ไม่มีอีเมล'}</p>
                         </div>
                     </div>
@@ -406,7 +406,7 @@ export default function OpenTicketModal({ user, onClose, onSubmit, isSubmittingT
                                                         <Icon className="w-4 h-4 shrink-0" aria-hidden="true" />
                                                         {label}
                                                     </span>
-                                                    <span className={`mt-1 block text-[11px] leading-snug ${isSelected ? 'text-white/85' : 'text-muted'}`}>{hint}</span>
+                                                    <span className={`mt-1 block text-xs leading-snug ${isSelected ? 'text-white/85' : 'text-muted'}`}>{hint}</span>
                                                 </label>
                                             );
                                         })}
@@ -453,7 +453,7 @@ export default function OpenTicketModal({ user, onClose, onSubmit, isSubmittingT
                                         >
                                             <Paperclip className="w-3.5 h-3.5" /> เลือกไฟล์
                                         </button>
-                                        <p className="mt-3 text-[11px] text-muted">
+                                        <p className="mt-3 text-xs text-muted">
                                             รองรับ JPG, PNG, GIF, SVG, PDF ขนาดไม่เกิน 5MB ต่อไฟล์ · วางรูปด้วย <kbd className="rounded border border-line bg-surface px-1 py-0.5 font-mono">Ctrl</kbd> + <kbd className="rounded border border-line bg-surface px-1 py-0.5 font-mono">V</kbd> ได้เลย
                                         </p>
 
@@ -476,7 +476,7 @@ export default function OpenTicketModal({ user, onClose, onSubmit, isSubmittingT
                                                         )}
                                                         <div className="min-w-0 flex-1">
                                                             <p className="truncate text-xs font-semibold text-ink">{f.name}</p>
-                                                            <p className="text-[11px] text-muted">{(f.size / 1024).toFixed(0)} KB</p>
+                                                            <p className="text-xs text-muted">{(f.size / 1024).toFixed(0)} KB</p>
                                                         </div>
                                                         <button
                                                             type="button"
@@ -498,7 +498,7 @@ export default function OpenTicketModal({ user, onClose, onSubmit, isSubmittingT
 
                         {/* Footer */}
                         <div className="flex flex-col-reverse sm:flex-row sm:items-center sm:justify-between gap-3 px-5 sm:px-7 py-4 border-t border-line bg-paper shrink-0">
-                            <p className="text-[11px] text-muted"><span className="text-rose-600">*</span> จำเป็นต้องกรอก</p>
+                            <p className="text-xs text-muted"><span className="text-rose-600">*</span> จำเป็นต้องกรอก</p>
                             <div className="flex gap-3">
                                 <button
                                     type="button"
@@ -549,7 +549,7 @@ const Field = ({ id, label, required, optional, hint, children }) => (
             {optional && <span className="ml-1 font-normal text-muted">(ไม่บังคับ)</span>}
         </label>
         {children}
-        {hint && <p className="mt-1.5 text-[11px] text-muted">{hint}</p>}
+        {hint && <p className="mt-1.5 text-xs text-muted">{hint}</p>}
     </div>
 );
 

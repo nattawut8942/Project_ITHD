@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import {
   X, Laptop, Clock, MapPin, CheckCircle, CheckCircle2, Paperclip, User, AlertTriangle, Circle, MinusCircle,
   MessageSquare, Inbox, XCircle, Shuffle, UserPlus, RefreshCw, PauseCircle, Wrench, Ban, Phone, Smartphone,
-  ShieldCheck, Users, ListChecks, MessagesSquare, History, FileText, Package, Pencil
+  ShieldCheck, Users, ListChecks, MessagesSquare, History, FileText, Package, Pencil, ChevronDown
 } from 'lucide-react';
 import { API_BASE } from '../config/api';
 import StatusBadge from './StatusBadge';
@@ -159,8 +159,8 @@ export default function TicketDetailModal({
             <div className="flex items-start justify-between gap-4">
               <div className="min-w-0 flex-1">
                 <div className="mb-2 flex flex-wrap items-center gap-2">
-                  <span className="rounded-md bg-paper px-2 py-0.5 font-mono text-[11px] font-semibold text-slate-600">{ticket.req_id}</span>
-                  <span className={`inline-flex items-center gap-1.5 rounded-md border px-2 py-0.5 text-[11px] font-semibold ${deviceColor.bg} ${deviceColor.text} ${deviceColor.border}`}>
+                  <span className="rounded-md bg-paper px-2 py-0.5 font-mono text-xs font-semibold text-slate-600">{ticket.req_id}</span>
+                  <span className={`inline-flex items-center gap-1.5 rounded-md border px-2 py-0.5 text-xs font-semibold ${deviceColor.bg} ${deviceColor.text} ${deviceColor.border}`}>
                     {getRequestTypeIcon(ticket.request_type)} {ticket.request_type}
                   </span>
                 </div>
@@ -217,9 +217,9 @@ export default function TicketDetailModal({
                       <div className="flex items-center gap-3 rounded-lg border border-dashed border-line bg-paper p-3">
                         <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-lg border border-line bg-surface text-slate-400"><User className="w-5 h-5" /></span>
                         <div>
-                          <p className="text-[11px] font-semibold text-slate-500">ผู้รับผิดชอบ</p>
+                          <p className="text-xs font-semibold text-slate-500">ผู้รับผิดชอบ</p>
                           <p className="text-sm font-bold text-slate-800">ยังไม่มีผู้รับผิดชอบ</p>
-                          <p className="text-[11px] text-slate-500">รอมอบหมาย</p>
+                          <p className="text-xs text-slate-500">รอมอบหมาย</p>
                         </div>
                       </div>
                     )}
@@ -234,9 +234,9 @@ export default function TicketDetailModal({
                             <EmployeeAvatar empCode={h.empCode} name={h.name} size={48} tone="bg-surface" />
                             <div className="min-w-0 flex-1">
                               <p className="truncate text-sm font-semibold text-slate-800">{h.name}</p>
-                              <p className="text-[11px] text-slate-500">{h.empCode}</p>
+                              <p className="text-xs text-slate-500">{h.empCode}</p>
                             </div>
-                            <span className="shrink-0 rounded-md border border-line bg-surface px-2 py-0.5 text-[11px] font-semibold text-slate-600">ผู้ช่วย</span>
+                            <span className="shrink-0 rounded-md border border-line bg-surface px-2 py-0.5 text-xs font-semibold text-slate-600">ผู้ช่วย</span>
                             {isITStaff && ticket?.empCode_assigned === user?.empcode && actions.handleRemoveHelper && (
                               <button
                                 type="button"
@@ -300,14 +300,14 @@ export default function TicketDetailModal({
                           </div>
                           <div className="min-w-0 flex-1">
                             <p className="truncate text-sm font-semibold text-slate-800">{item.product_name}</p>
-                            <p className="truncate text-[11px] text-slate-500">
+                            <p className="truncate text-xs text-slate-500">
                               {item.device_type}
                               {item.serial_number ? ` • S/N: ${item.serial_number}` : ''}
                               {item.fixed_asset_code ? ` • ${item.fixed_asset_code}` : ''}
                               {item.unit_price != null ? ` • ฿${Number(item.unit_price).toLocaleString('th-TH', { minimumFractionDigits: 2 })}/ชิ้น` : ''}
                             </p>
                           </div>
-                          <span className="shrink-0 rounded-md bg-paper px-2 py-1 text-[11px] font-bold text-slate-700">จำนวน {item.qty}</span>
+                          <span className="shrink-0 rounded-md bg-paper px-2 py-1 text-xs font-bold text-slate-700">จำนวน {item.qty}</span>
                         </div>
                       ))}
                     </div>
@@ -370,7 +370,7 @@ export default function TicketDetailModal({
                           {s.icon}
                           <div className="min-w-0">
                             <p className={`text-xs font-semibold ${s.text}`}>{idx + 1}. {c.label}</p>
-                            <p className="text-[11px] text-slate-500">{s.sub}</p>
+                            <p className="text-xs text-slate-500">{s.sub}</p>
                           </div>
                         </div>
                       );
@@ -397,7 +397,7 @@ export default function TicketDetailModal({
                                 <FileText className="w-6 h-6" />
                               </div>
                             )}
-                            <p className="truncate px-2.5 py-2 text-[11px] font-medium text-slate-700" title={f.originalname}>{f.originalname}</p>
+                            <p className="truncate px-2.5 py-2 text-xs font-medium text-slate-700" title={f.originalname}>{f.originalname}</p>
                           </>
                         );
                         // Images open in the in-place viewer (same as closing photos); other files still open in a new tab.
@@ -437,7 +437,7 @@ export default function TicketDetailModal({
                           <div className="min-w-0 flex-1 rounded-lg bg-paper p-3">
                             <div className="mb-1 flex items-center justify-between gap-2">
                               <span className="text-xs font-bold text-slate-900">{c.commenter_name || c.name || c.empCode}</span>
-                              <span className="shrink-0 text-[10px] text-slate-500">{formatThaiDateTime(c.created_at)}</span>
+                              <span className="shrink-0 text-xs text-slate-500">{formatThaiDateTime(c.created_at)}</span>
                             </div>
                             <p className="whitespace-pre-line text-sm leading-relaxed text-slate-700">{c.comment}</p>
                           </div>
@@ -518,11 +518,6 @@ export default function TicketDetailModal({
                       เพิ่มความคิดเห็น
                     </SecondaryButton>
                   )}
-                  {isITStaff && ticket?.status === 'Open' && (
-                    <SecondaryButton onClick={() => { setAssignPanelMode('assign'); setShowHelperPanel(false); }} icon={<Shuffle className="w-4 h-4" />}>
-                      มอบหมายให้ผู้อื่น
-                    </SecondaryButton>
-                  )}
                   {inProgressMine && (
                     <SecondaryButton onClick={() => setShowHelperPanel(true)} icon={<UserPlus className="w-4 h-4" />}>
                       เพิ่มผู้ช่วย
@@ -533,35 +528,54 @@ export default function TicketDetailModal({
                       โอนเคส
                     </SecondaryButton>
                   )}
-                  {inProgressMine && (
-                    <SecondaryButton tone="orange" onClick={() => { setCommentMode('hold'); setCommentModalOpen(true); }} icon={<PauseCircle className="w-4 h-4" />}>
-                      พักไว้ (รออะไหล่)
-                    </SecondaryButton>
-                  )}
-                  {canReject && (
-                    <SecondaryButton tone="rose" onClick={() => openCommentModal('reject')} icon={<XCircle className="w-4 h-4" />}>
-                      ปฏิเสธเคส
-                    </SecondaryButton>
-                  )}
-                  {canEditOwn && (
-                    <SecondaryButton onClick={openEdit} icon={<Pencil className="w-4 h-4" />}>
-                      แก้ไขข้อมูล
-                    </SecondaryButton>
-                  )}
-                  {canAdminCorrect && (
-                    <SecondaryButton onClick={() => setCorrectOpen(true)} icon={<Pencil className="w-4 h-4" />}>
-                      แก้ไขประเภท (ผู้ดูแล)
-                    </SecondaryButton>
-                  )}
-                  {canCancelOwn && (
-                    <SecondaryButton tone="rose" onClick={() => openConfirm({
-                      title: 'ยืนยันยกเลิกคำขอ',
-                      message: `ยืนยันการยกเลิก ${ticket.req_id}?`,
-                      confirmLabel: 'ยกเลิกคำขอ',
-                      onConfirm: handleCancelTicket
-                    })} icon={<Ban className="w-4 h-4" />}>
-                      ยกเลิกคำขอ
-                    </SecondaryButton>
+
+                  {/* การกระทำรอง/เสี่ยง รวมไว้ในเมนู "เพิ่มเติม" เพื่อลดความแน่นของแถบปุ่ม */}
+                  {(
+                    (isITStaff && ticket?.status === 'Open') || (inProgressMine) ||
+                    canReject || canEditOwn || canAdminCorrect || canCancelOwn
+                  ) && (
+                    <details className="group relative">
+                      <summary className="flex cursor-pointer list-none items-center gap-1.5 rounded-lg border border-line bg-surface px-3.5 py-2 text-xs font-semibold text-ink-soft shadow-soft transition-colors hover:bg-paper [&::-webkit-details-marker]:hidden">
+                        เพิ่มเติม <ChevronDown className="h-3.5 w-3.5 transition-transform group-open:rotate-180" />
+                      </summary>
+                      <div className="absolute right-0 bottom-full z-20 mb-2 flex min-w-[220px] flex-col gap-2 rounded-lg border border-line bg-surface p-2 shadow-lift">
+                        {isITStaff && ticket?.status === 'Open' && (
+                          <SecondaryButton onClick={() => { setAssignPanelMode('assign'); setShowHelperPanel(false); }} icon={<Shuffle className="w-4 h-4" />}>
+                            มอบหมายให้ผู้อื่น
+                          </SecondaryButton>
+                        )}
+                        {inProgressMine && (
+                          <SecondaryButton tone="orange" onClick={() => { setCommentMode('hold'); setCommentModalOpen(true); }} icon={<PauseCircle className="w-4 h-4" />}>
+                            พักไว้ (รออะไหล่)
+                          </SecondaryButton>
+                        )}
+                        {canReject && (
+                          <SecondaryButton tone="rose" onClick={() => openCommentModal('reject')} icon={<XCircle className="w-4 h-4" />}>
+                            ปฏิเสธเคส
+                          </SecondaryButton>
+                        )}
+                        {canEditOwn && (
+                          <SecondaryButton onClick={openEdit} icon={<Pencil className="w-4 h-4" />}>
+                            แก้ไขข้อมูล
+                          </SecondaryButton>
+                        )}
+                        {canAdminCorrect && (
+                          <SecondaryButton onClick={() => setCorrectOpen(true)} icon={<Pencil className="w-4 h-4" />}>
+                            แก้ไขประเภท (ผู้ดูแล)
+                          </SecondaryButton>
+                        )}
+                        {canCancelOwn && (
+                          <SecondaryButton tone="rose" onClick={() => openConfirm({
+                            title: 'ยืนยันยกเลิกคำขอ',
+                            message: `ยืนยันการยกเลิก ${ticket.req_id}?`,
+                            confirmLabel: 'ยกเลิกคำขอ',
+                            onConfirm: handleCancelTicket
+                          })} icon={<Ban className="w-4 h-4" />}>
+                            ยกเลิกคำขอ
+                          </SecondaryButton>
+                        )}
+                      </div>
+                    </details>
                   )}
                 </div>
               </div>
@@ -685,9 +699,9 @@ function PersonCard({ label, name, sub, photo, fallback }) {
     <div className="flex items-center gap-3 rounded-lg bg-paper p-3">
       <EmployeeAvatar src={photo} name={name} size={48} tone="bg-surface" />
       <div className="min-w-0">
-        <p className="text-[11px] font-semibold text-slate-500">{label}</p>
+        <p className="text-xs font-semibold text-slate-500">{label}</p>
         <p className="truncate text-sm font-bold text-slate-900">{name}</p>
-        <p className="truncate text-[11px] text-slate-500">{sub}</p>
+        <p className="truncate text-xs text-slate-500">{sub}</p>
       </div>
     </div>
   );
@@ -696,7 +710,7 @@ function PersonCard({ label, name, sub, photo, fallback }) {
 function InfoTile({ icon, label, value }) {
   return (
     <div className="rounded-lg bg-paper p-3">
-      <p className="mb-1 flex items-center gap-1.5 text-[11px] font-semibold text-slate-500">
+      <p className="mb-1 flex items-center gap-1.5 text-xs font-semibold text-slate-500">
         <span className="text-slate-400">{icon}</span> {label}
       </p>
       <p className="break-words text-sm font-bold text-slate-900">{value}</p>
@@ -709,9 +723,9 @@ function TimelineItem({ dot, title, by, body, time }) {
     <li className="relative pl-6">
       <span className={`absolute -left-[9px] top-1 h-4 w-4 rounded-full border-4 border-surface ${dot}`} />
       <p className="text-sm font-bold text-slate-900">{title}</p>
-      {by && <p className="text-[11px] font-medium text-slate-600">โดย {by}</p>}
+      {by && <p className="text-xs font-medium text-slate-600">โดย {by}</p>}
       {body && <div className="mt-1.5 whitespace-pre-wrap rounded-lg bg-paper p-2.5 text-[13px] text-slate-700">{body}</div>}
-      <p className="mt-1 text-[10px] text-slate-500">{time}</p>
+      <p className="mt-1 text-xs text-slate-500">{time}</p>
     </li>
   );
 }
@@ -809,7 +823,7 @@ function AdminCorrectModal({ ticket, onClose, onSaved }) {
       <div role="dialog" aria-modal="true" aria-label="แก้ไขประเภทปัญหา" className="relative z-[75] w-full max-w-md rounded-lg border border-line bg-surface p-5 shadow-lift">
         <div className="mb-4 border-b border-line pb-3">
           <h3 className="font-display text-base font-semibold text-slate-900">แก้ไขประเภทปัญหา</h3>
-          <p className="mt-0.5 text-[11px] text-slate-500">{ticket.req_id} · การแก้ไขจะถูกบันทึกในประวัติเคส</p>
+          <p className="mt-0.5 text-xs text-slate-500">{ticket.req_id} · การแก้ไขจะถูกบันทึกในประวัติเคส</p>
         </div>
 
         <div className="space-y-4">
@@ -834,7 +848,7 @@ function AdminCorrectModal({ ticket, onClose, onSaved }) {
             <textarea id="correct-reason" rows="3" value={reason} onChange={(e) => setReason(e.target.value)}
               placeholder="เช่น ผู้แจ้งเลือกประเภทผิด ควรเป็นเรื่องเครือข่าย"
               className="w-full resize-none rounded-lg border border-line bg-paper p-3 text-sm text-slate-900 focus:border-ink focus:outline-none" />
-            <p className="mt-1 text-[11px] text-slate-500">อย่างน้อย 5 ตัวอักษร</p>
+            <p className="mt-1 text-xs text-slate-500">อย่างน้อย 5 ตัวอักษร</p>
           </div>
           {error && <p role="alert" className="text-xs font-semibold text-rose-700">{error}</p>}
         </div>
@@ -878,9 +892,9 @@ function PickerModal({ title, onClose, list, filter, actionLabel, onPick }) {
                 <EmployeeAvatar empCode={s.empCode} name={s.name} size={48} />
                 <div className="min-w-0 flex-1">
                   <p className="truncate text-sm font-semibold text-slate-900">{s.name}</p>
-                  <p className="text-[11px] text-slate-500">{s.empCode}</p>
+                  <p className="text-xs text-slate-500">{s.empCode}</p>
                 </div>
-                <span className="shrink-0 rounded-lg border border-line bg-paper px-2.5 py-1 text-[11px] font-semibold text-slate-700 group-hover:bg-ink group-hover:text-white">
+                <span className="shrink-0 rounded-lg border border-line bg-paper px-2.5 py-1 text-xs font-semibold text-slate-700 group-hover:bg-ink group-hover:text-white">
                   {actionLabel}
                 </span>
               </button>
@@ -939,7 +953,7 @@ function StatusStepper({ status }) {
                   {done ? '✓' : i + 1}
                   {active && !paused && <span className="absolute inset-0 -z-10 animate-ping rounded-full bg-ink/30" aria-hidden="true" />}
                 </span>
-                <span className={`whitespace-nowrap text-[11px] font-semibold ${active ? (paused ? 'text-orange-700' : 'text-ink') : done ? 'text-slate-700' : 'text-slate-500'}`}>
+                <span className={`whitespace-nowrap text-xs font-semibold ${active ? (paused ? 'text-orange-700' : 'text-ink') : done ? 'text-slate-700' : 'text-slate-500'}`}>
                   {active && paused ? 'พักไว้' : step.label}
                 </span>
               </div>
