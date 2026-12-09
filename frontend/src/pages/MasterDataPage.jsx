@@ -6,7 +6,7 @@ import Sidebar from '../components/Sidebar';
 import MobileNavbar from '../components/MobileNavbar';
 import ConfirmModal from '../components/ConfirmModal';
 import ToastNotification from '../components/ToastNotification';
-import { Plus, Pencil, Trash2, X, Check, ChevronDown, ChevronRight, GripVertical, Database, ArrowDown, ArrowUp } from 'lucide-react';
+import { Plus, Pencil, Trash2, X, Check, ChevronDown, ChevronRight, GripVertical, Database, ArrowDown, ArrowUp, Power, PowerOff } from 'lucide-react';
 import { API_BASE } from '../config/api';
 
 const SECTIONS = [
@@ -63,7 +63,7 @@ export default function MasterDataPage() {
   }, [canMaster]);
 
   const fetchAll = async () => {
-    const res = await apiCall('GET', '/master/all');
+    const res = await apiCall('GET', '/master/all?includeInactive=true');
     if (res.success) {
       setData({
         problem_types: res.data.problemTypes,
@@ -112,6 +112,14 @@ export default function MasterDataPage() {
     if (!editItem?.name?.trim()) return;
     const res = await apiCall('PUT', `/master/${activeSection}/${editItem.id}`, { name: editItem.name, icon: editItem.icon });
     if (res.success) { notify('อัปเดตข้อมูลสำเร็จ'); fetchAll(); setEditItem(null); }
+    else notify(res.message || 'เกิดข้อผิดพลาด', 'error');
+  };
+
+  // เปิด/ปิดการใช้งานรายการ (ไม่ลบ ข้อมูลเดิมยังอยู่และเปิดกลับได้)
+  const handleToggle = async (item) => {
+    const nextActive = !item.is_active;
+    const res = await apiCall('PUT', `/master/${activeSection}/${item.id}`, { is_active: nextActive });
+    if (res.success) { notify(nextActive ? 'เปิดใช้งานรายการแล้ว' : 'ปิดใช้งานรายการแล้ว'); fetchAll(); }
     else notify(res.message || 'เกิดข้อผิดพลาด', 'error');
   };
 
@@ -377,6 +385,7 @@ export default function MasterDataPage() {
                                 setEditItem={setEditItem}
                                 handleEdit={handleEdit}
                                 handleDelete={handleDelete}
+                                handleToggle={handleToggle}
                                 groupKey={`p${parent.id}`}
                                 groupItems={children}
                                 dnd={dnd}
@@ -398,6 +407,7 @@ export default function MasterDataPage() {
                           setEditItem={setEditItem}
                           handleEdit={handleEdit}
                           handleDelete={handleDelete}
+                          handleToggle={handleToggle}
                           groupKey="root"
                           groupItems={items}
                           dnd={dnd}
@@ -433,7 +443,8 @@ export default function MasterDataPage() {
 }
 
 // Sub-component สำหรับแถวข้อมูล (ลากวางเพื่อเรียงลำดับ)
-function ItemRow({ item, section, editItem, setEditItem, handleEdit, handleDelete, groupKey, groupItems, dnd, indent }) {
+function ItemRow({ item, section, editItem, setEditItem, handleEdit, handleDelete, handleToggle, groupKey, groupItems, dnd, indent }) {
+  const isActive = item.is_active !== false && item.is_active !== 0;
   const isEditing = editItem?.id === item.id;
   const { drag, setDrag, overId, setOverId, onReorder } = dnd;
 
@@ -465,7 +476,7 @@ function ItemRow({ item, section, editItem, setEditItem, handleEdit, handleDelet
         setOverId(null);
       }}
       onDragEnd={() => { setDrag(null); setOverId(null); }}
-      className={`group flex grid grid-cols-12 px-5 py-2.5 items-center bg-white hover:bg-paper transition-colors ${indent ? 'pl-10 bg-paper/20' : ''} ${isDragging ? 'opacity-40' : ''} ${lineCls}`}
+      className={`group flex grid grid-cols-12 px-5 py-2.5 items-center bg-white hover:bg-paper transition-colors ${indent ? 'pl-10 bg-paper/20' : ''} ${isDragging ? 'opacity-40' : ''} ${!isActive && !isEditing ? 'bg-slate-50 text-muted' : ''} ${lineCls}`}
     >
       <div className="col-span-1 flex items-center gap-1 text-xs font-mono text-muted">
         <GripVertical
@@ -487,7 +498,10 @@ function ItemRow({ item, section, editItem, setEditItem, handleEdit, handleDelet
             autoFocus
           />
         ) : (
-          <span className="text-xs font-semibold text-ink">{item.name}</span>
+          <span className={`text-xs font-semibold ${isActive ? 'text-ink' : 'text-muted line-through'}`}>{item.name}</span>
+        )}
+        {!isActive && !isEditing && (
+          <span className="ml-2 align-middle text-[10px] font-bold text-rose-600 bg-rose-50 border border-rose-200 px-1.5 py-0.5 rounded-lg no-underline">ปิดใช้งาน</span>
         )}
       </div>
 
@@ -530,6 +544,15 @@ function ItemRow({ item, section, editItem, setEditItem, handleEdit, handleDelet
               className="p-1.5 text-muted bg-white border border-line hover:text-blue-600 hover:bg-blue-50 rounded-lg transition-colors disabled:opacity-30 disabled:cursor-not-allowed"
             >
               <ArrowDown className="w-3 h-3" />
+            </button>
+            <button
+              type="button"
+              onClick={() => handleToggle(item)}
+              title={isActive ? 'ปิดใช้งาน' : 'เปิดใช้งาน'}
+              aria-label={`${isActive ? 'ปิดใช้งาน' : 'เปิดใช้งาน'} ${item.name}`}
+              className={`p-1.5 bg-white border border-line rounded-lg transition-colors ${isActive ? 'text-muted hover:text-amber-600 hover:bg-amber-50' : 'text-emerald-600 hover:bg-emerald-50'}`}
+            >
+              {isActive ? <PowerOff className="w-3 h-3" /> : <Power className="w-3 h-3" />}
             </button>
             <button onClick={() => setEditItem({ ...item })} className="p-1.5 text-muted bg-white border border-line hover:text-blue-600 hover:bg-blue-50 rounded-lg transition-colors">
               <Pencil className="w-3 h-3" />

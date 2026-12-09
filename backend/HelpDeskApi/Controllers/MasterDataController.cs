@@ -110,21 +110,23 @@ public class MasterDataController : ControllerBase
 
     // GET /api/masterdata/all - everything needed for the Open Ticket modal, in one round trip
     [HttpGet("all")]
-    public async Task<IActionResult> GetAllMasterData()
+    // includeInactive=true (หน้า Master Data ของ admin) จะคืนรายการที่ปิดใช้งานด้วย; ค่าเริ่มต้นคือเฉพาะที่เปิดใช้งาน (หน้า Open Ticket)
+    public async Task<IActionResult> GetAllMasterData([FromQuery] bool includeInactive = false)
     {
         try
         {
             using var conn = await _db.GetOpenConnectionAsync();
+            var where = includeInactive ? "" : "WHERE is_active=1 ";
 
             // Must await each query before starting the next - QueryAsync begins executing
             // as soon as it's called (not lazily on await), and a single SqlConnection can't
             // run overlapping commands unless MARS is enabled ("MultipleActiveResultSets=true"
             // in the connection string). Awaiting sequentially avoids needing MARS at all.
-            var typesResult = await conn.QueryAsync($"SELECT * FROM {Tables["problem_types"]} WHERE is_active=1 ORDER BY sort_order, id");
-            var subtypesResult = await conn.QueryAsync($"SELECT * FROM {Tables["problem_subtypes"]} WHERE is_active=1 ORDER BY sort_order, id");
-            var locsResult = await conn.QueryAsync($"SELECT * FROM {Tables["locations"]} WHERE is_active=1 ORDER BY sort_order, id");
-            var sublocsResult = await conn.QueryAsync($"SELECT * FROM {Tables["sub_locations"]} WHERE is_active=1 ORDER BY sort_order, id");
-            var devicesResult = await conn.QueryAsync($"SELECT * FROM {Tables["device_types"]} WHERE is_active=1 ORDER BY sort_order, id");
+            var typesResult = await conn.QueryAsync($"SELECT * FROM {Tables["problem_types"]} {where}ORDER BY sort_order, id");
+            var subtypesResult = await conn.QueryAsync($"SELECT * FROM {Tables["problem_subtypes"]} {where}ORDER BY sort_order, id");
+            var locsResult = await conn.QueryAsync($"SELECT * FROM {Tables["locations"]} {where}ORDER BY sort_order, id");
+            var sublocsResult = await conn.QueryAsync($"SELECT * FROM {Tables["sub_locations"]} {where}ORDER BY sort_order, id");
+            var devicesResult = await conn.QueryAsync($"SELECT * FROM {Tables["device_types"]} {where}ORDER BY sort_order, id");
 
             return Ok(ApiResponse<object>.Ok(new
             {
