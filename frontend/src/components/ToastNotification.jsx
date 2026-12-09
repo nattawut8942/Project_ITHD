@@ -18,7 +18,8 @@ const TOAST_STYLES = {
   },
 };
 
-export default function ToastNotification({ message, type = 'success', onDismiss }) {
+// action (ไม่บังคับ): { label, onClick } เช่นปุ่ม "เลิกทำ" ที่แสดงในแจ้งเตือน
+export default function ToastNotification({ message, type = 'success', onDismiss, action }) {
   if (!message) return null;
 
   const toast = TOAST_STYLES[type] || TOAST_STYLES.info;
@@ -27,7 +28,7 @@ export default function ToastNotification({ message, type = 'success', onDismiss
   return (
     <div className="fixed right-4 top-4 z-[120] w-[min(calc(100vw-2rem),24rem)] animate-fade">
       <div
-        className={`flex items-center gap-3 rounded border px-4 py-3 shadow-md ${toast.className}`}
+        className={`flex items-center gap-3 rounded-xl border px-4 py-3 shadow-lift backdrop-blur-md ${toast.className}`}
         role={type === 'error' ? 'alert' : 'status'}
         aria-live={type === 'error' ? 'assertive' : 'polite'}
       >
@@ -36,11 +37,20 @@ export default function ToastNotification({ message, type = 'success', onDismiss
           <p className="text-sm font-bold">{toast.title}</p>
           <p className="break-words text-sm font-medium">{message}</p>
         </div>
+        {action && (
+          <button
+            type="button"
+            onClick={() => { action.onClick(); onDismiss?.(); }}
+            className="shrink-0 rounded-lg bg-white/80 px-3 py-1.5 text-xs font-bold text-current shadow-soft transition-colors hover:bg-white"
+          >
+            {action.label}
+          </button>
+        )}
         <button
           type="button"
           onClick={onDismiss}
           aria-label="ปิดการแจ้งเตือน"
-          className="flex h-11 w-11 shrink-0 items-center justify-center rounded text-current opacity-70 transition-opacity hover:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-current"
+          className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg text-current opacity-70 transition-opacity hover:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-current"
         >
           <X className="h-4 w-4" aria-hidden="true" />
         </button>

@@ -25,6 +25,11 @@ const renderPriorityIcon = (priority) => {
 import StatusBadge from '../components/StatusBadge';
 import Sparkline from '../components/Sparkline';
 import { SkeletonRows } from '../components/Skeleton';
+import EmptyState from '../components/EmptyState';
+import SavedViews from '../components/SavedViews';
+import CountUp from '../components/CountUp';
+import Confetti from '../components/Confetti';
+import { exportTicketsCsv } from '../utils/exportCsv';
 import { spotlightProps } from '../utils/effects';
 import { dailyCounts } from '../utils/trends';
 import { playChime, isSoundOn, setSoundOn } from '../utils/notify';
@@ -116,6 +121,10 @@ export default function ITServiceDesk() {
   const [itStaffOptions, setItStaffOptions] = useState([]);
   const [closeHelpers, setCloseHelpers] = useState([]); // empCode[]
   const [helperOpen, setHelperOpen] = useState(false);
+  const [helperQuery, setHelperQuery] = useState('');
+  const [confettiKey, setConfettiKey] = useState(0); // เพิ่มค่าทุกครั้งที่ปิดเคสสำเร็จ เพื่อเล่นละอองสี 1 ครั้ง
+  const [showConfetti, setShowConfetti] = useState(false);
+  useEffect(() => { if (confettiKey > 0) setShowConfetti(true); }, [confettiKey]);
   // dropdown ของผู้ช่วยแสดงผ่าน portal ที่ <body> จึงลอยอยู่เหนือ modal และไม่ดันเลย์เอาต์
   const helperBtnRef = useRef(null);
   const helperPanelRef = useRef(null);
@@ -126,22 +135,30 @@ export default function ITServiceDesk() {
     if (r) setHelperPos({ top: Math.max(8, Math.min(r.top, window.innerHeight - 280)), left: r.right + 8, width: 280 });
   };
   useEffect(() => {
-    if (!helperOpen) return;
+    if (!helperOpen) { setHelperQuery(''); return; }
     measureHelper();
     const onDown = (e) => {
       if (helperBtnRef.current?.contains(e.target) || helperPanelRef.current?.contains(e.target)) return;
       setHelperOpen(false);
     };
+    const onKey = (e) => { if (e.key === 'Escape') setHelperOpen(false); };
     window.addEventListener('scroll', measureHelper, true);
     window.addEventListener('resize', measureHelper);
     document.addEventListener('mousedown', onDown);
+    document.addEventListener('keydown', onKey);
     return () => {
       window.removeEventListener('scroll', measureHelper, true);
       window.removeEventListener('resize', measureHelper);
       document.removeEventListener('mousedown', onDown);
+      document.removeEventListener('keydown', onKey);
     };
   }, [helperOpen]);
   const helperCandidates = itStaffOptions.filter(s => s.empCode !== selectedTicket?.empCode_assigned && !selectedTicket?.helpers?.some(h => h.empCode === s.empCode));
+  // ค้นหาตามชื่อหรือรหัสพนักงาน
+  const helperShown = helperCandidates.filter(s => {
+    const q = helperQuery.trim().toLowerCase();
+    return !q || String(s.name || '').toLowerCase().includes(q) || String(s.empCode || '').toLowerCase().includes(q);
+  });
   useEffect(() => {
     if (!(commentModalOpen && commentMode === 'close') || itStaffOptions.length > 0) return;
     fetch(`${API_BASE}/master/it-staff`, {
@@ -364,9 +381,10 @@ export default function ITServiceDesk() {
     }
   };
 
-  const showNotification = (message, type) => {
-    setNotification({ message, type });
-    setTimeout(() => setNotification(null), 3000);
+  // action (ไม่บังคับ) = { label, onClick } แสดงปุ่มในแจ้งเตือน และแจ้งเตือนจะค้างนานขึ้นเพื่อให้กดทัน
+  const showNotification = (message, type, action) => {
+    setNotification({ message, type, action });
+    setTimeout(() => setNotification(null), action ? 6000 : 3000);
   };
 
   // แจ้งเตือนสด: เคสใหม่ (สำหรับ IT) และเคสที่มอบหมายให้ตัวเอง
@@ -670,6 +688,7 @@ export default function ITServiceDesk() {
     try {
       await ticketAPI.updateTicket(selectedTicket.id, updatePayload);
       showNotification(commentMode === 'close' ? 'ปิดเคสสำเร็จ' : commentMode === 'reject' ? 'Ticket rejected' : 'Comment added', 'success');
+      if (commentMode === 'close') setConfettiKey(k => k + 1);
       setCommentModalOpen(false); setCommentText(''); setRootCause(''); setSolution(''); setHoldReason(''); setExpectedAt('');
       setSafetyChecks({ plug: null, cable: null, area: null });
       setClosingFiles([]); setClosingMessage('');
@@ -816,7 +835,7 @@ export default function ITServiceDesk() {
   const handleRemoveHelper = async (empCode) => {
     try {
       await ticketAPI.removeHelper(selectedTicket.id, empCode);
-      showNotification('ลบ Helper เรียบร้อย', 'success');
+      showNotification('ลบ Helper เรียบร้อย', 'success', { label: 'เลิกทำ', onClick: () => handleAddHelper(empCode) });
       fetchTicketDetails(selectedTicket.id);
     } catch (err) {
       showNotification('ไม่สามารถลบ Helper ได้', 'error');
@@ -951,9 +970,12 @@ export default function ITServiceDesk() {
   return (
     <div className="min-h-screen bg-paper text-ink font-sans flex flex-col md:flex-row overflow-hidden">
 
+      {showConfetti && <Confetti key={confettiKey} onDone={() => setShowConfetti(false)} />}
+
       <ToastNotification
         message={notification?.message}
         type={notification?.type}
+        action={notification?.action}
         onDismiss={() => setNotification(null)}
       />
 
@@ -1095,7 +1117,7 @@ export default function ITServiceDesk() {
                     <s.Icon className="h-4 w-4" />
                   </span>
                   <div className="mt-4 flex items-end justify-between gap-2">
-                    <p className="font-display text-4xl font-bold leading-none text-ink tabular-nums">{isLoading ? "—" : s.value}</p>
+                    <p className="font-display text-4xl font-bold leading-none text-ink tabular-nums">{isLoading ? "—" : <CountUp value={s.value} />}</p>
                     {!isLoading && <Sparkline values={dailyCounts(requests, r => matchesCurrentView(r) && (!s.filterVal || r.status === s.filterVal))} stroke="#3b82f6" />}
                   </div>
                   <div className="mt-2 min-w-0">
@@ -1139,7 +1161,24 @@ export default function ITServiceDesk() {
                 </button>
               )}
 
+              <SavedViews
+                hasActive={activeFilterCount > 0 || !!searchQuery}
+                current={{ searchQuery, filterStatus, filterPriority, filterType, filterSubtype, filterAssignee, filterDate }}
+                onApply={(f) => {
+                  setSearchQuery(f.searchQuery || ''); setFilterStatus(f.filterStatus || ''); setFilterPriority(f.filterPriority || '');
+                  setFilterType(f.filterType || ''); setFilterSubtype(f.filterSubtype || ''); setFilterAssignee(f.filterAssignee || ''); setFilterDate(f.filterDate || '');
+                }}
+              />
+
               <span className="ml-auto text-xs font-semibold text-muted">พบ {filteredRequests.length} รายการ</span>
+              <button
+                type="button"
+                onClick={() => exportTicketsCsv(filteredRequests)}
+                disabled={filteredRequests.length === 0}
+                className="rounded-lg border border-line bg-surface px-2.5 py-1.5 text-xs font-semibold text-ink-soft transition-colors hover:border-ink-soft disabled:opacity-40"
+              >
+                ส่งออก CSV
+              </button>
             </div>
 
             {/* Filter Panel */}
@@ -1228,12 +1267,12 @@ export default function ITServiceDesk() {
             {isLoading ? (
               <SkeletonRows rows={5} />
             ) : filteredRequests.length === 0 ? (
-              <div className="dash-rise bg-surface border border-line rounded-lg shadow-soft p-16 text-center flex flex-col items-center justify-center gap-3">
-                <div className="w-16 h-16 bg-paper rounded-lg flex items-center justify-center mb-2">
-                  <Sparkles className="w-8 h-8 text-amber" />
-                </div>
-                <p className="font-display text-lg font-semibold text-ink">ยังไม่พบรายการ</p>
-                <p className="text-muted text-sm">ลองเปลี่ยนคำค้นหาหรือตัวกรองดูนะ</p>
+              <div className="dash-rise bg-surface border border-line rounded-lg shadow-soft">
+                <EmptyState
+                  icon={Sparkles}
+                  title="ยังไม่พบรายการ"
+                  description="ลองเปลี่ยนคำค้นหาหรือตัวกรองดูนะ"
+                />
               </div>
             ) : layoutMode === 'grid' ? (
 
@@ -1639,9 +1678,21 @@ export default function ITServiceDesk() {
                     <div
                       ref={helperPanelRef}
                       style={{ position: 'fixed', top: helperPos.top, left: helperPos.left, width: helperPos.width, zIndex: 1000 }}
-                      className="max-h-64 overflow-y-auto custom-scrollbar rounded-lg border border-line bg-surface shadow-lift divide-y divide-line"
+                      className="max-h-64 overflow-y-auto custom-scrollbar rounded-xl border border-white/60 bg-surface/90 shadow-lift backdrop-blur-xl divide-y divide-line animate-modal-pop"
                     >
-                      {helperCandidates.map(s => {
+                      {helperCandidates.length > 0 && (
+                        <div className="sticky top-0 z-10 bg-surface p-2">
+                          <input
+                            autoFocus
+                            value={helperQuery}
+                            onChange={e => setHelperQuery(e.target.value)}
+                            placeholder="ค้นหาชื่อหรือรหัส..."
+                            aria-label="ค้นหาผู้ช่วย"
+                            className="w-full rounded-lg border border-line bg-paper px-3 py-1.5 text-xs font-semibold text-ink placeholder:text-muted focus:border-ink focus:outline-none"
+                          />
+                        </div>
+                      )}
+                      {helperShown.map(s => {
                         const on = closeHelpers.includes(s.empCode);
                         return (
                           <label key={s.empCode} className={`flex cursor-pointer items-center gap-3 px-3 py-2 transition-colors hover:bg-paper ${on ? 'bg-indigo-50' : ''}`}>
@@ -1659,6 +1710,7 @@ export default function ITServiceDesk() {
                       })}
                       {itStaffOptions.length === 0 && <p className="px-3 py-4 text-center text-[11px] text-muted">กำลังโหลดรายชื่อ...</p>}
                       {itStaffOptions.length > 0 && helperCandidates.length === 0 && <p className="px-3 py-4 text-center text-[11px] text-muted">ไม่มีรายชื่อให้เลือก</p>}
+                      {helperCandidates.length > 0 && helperShown.length === 0 && <p className="px-3 py-4 text-center text-[11px] text-muted">ไม่พบ "{helperQuery}"</p>}
                     </div>,
                     document.body
                   )}

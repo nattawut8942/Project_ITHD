@@ -11,12 +11,14 @@ import MasterDataPage from './pages/MasterDataPage';
 import TVMonitor from './pages/TVMonitor';
 import AdminUsersPage from './pages/AdminUsersPage';
 import AdminLoginLogsPage from './pages/AdminLoginLogsPage';
+import CommandPalette from './components/CommandPalette';
 
 
 function App() {
     return (
         <Router basename="/ITHelpDeskSystem">
             <AuthProvider>
+                <CommandPalette />
                 <Routes>
                     {/* Public routes */}
                     <Route path="/login" element={<LoginPage />} />

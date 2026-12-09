@@ -191,6 +191,7 @@ export default function MasterDataPage() {
           <ToastNotification
             message={notification?.message}
             type={notification?.type}
+            action={notification?.action}
             onDismiss={() => setNotification(null)}
           />
 
@@ -244,7 +245,7 @@ export default function MasterDataPage() {
                     onClick={() => { setShowAdd(!showAdd); setAddForm({ name: '', icon: '', parent_id: '' }); }}
                     className={`flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-bold transition-all shadow-soft ${showAdd
                         ? 'bg-slate-200 text-ink-soft hover:bg-slate-300'
-                        : 'bg-ink text-white hover:bg-ink-soft'
+                        : 'btn-brand'
                       }`}
                   >
                     {showAdd ? <X className="w-4 h-4" /> : <Plus className="w-4 h-4" />}
