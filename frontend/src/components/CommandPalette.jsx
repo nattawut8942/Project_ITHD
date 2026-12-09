@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Search, LayoutDashboard, FileText, Database, Users, ScrollText, Ticket, LogOut, CornerDownLeft } from 'lucide-react';
+import { Search, LayoutDashboard, FileText, Database, Users, ScrollText, Ticket, LogOut, CornerDownLeft, KeyRound } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 
 // Command palette: กด Ctrl+K (หรือ ⌘K) เพื่อค้นหาและไปยังหน้าต่าง ๆ ด้วยคีย์บอร์ด
@@ -20,8 +20,9 @@ export default function CommandPalette() {
       { id: 'report', label: 'รายงาน', hint: 'Report', icon: FileText, run: () => navigate('/report') },
     ];
     if (isITStaff) list.push({ id: 'admin', label: 'มุมมองผู้ดูแล', hint: 'Admin', icon: Ticket, run: () => navigate('/admin') });
-    if (can('master.edit')) list.push({ id: 'master', label: 'Master Data', hint: 'จัดการตัวเลือก', icon: Database, run: () => navigate('/master') });
-    if (can('users.manage')) list.push({ id: 'users', label: 'จัดการผู้ใช้', hint: 'Users', icon: Users, run: () => navigate('/admin/users') });
+    if (can('master.view')) list.push({ id: 'master', label: 'Master Data', hint: 'จัดการตัวเลือก', icon: Database, run: () => navigate('/master') });
+    if (can('users.view')) list.push({ id: 'users', label: 'จัดการผู้ใช้', hint: 'Users', icon: Users, run: () => navigate('/admin/users') });
+    if (can('roles.manage')) list.push({ id: 'permissions', label: 'สิทธิ์ตามบทบาท', hint: 'Permissions', icon: KeyRound, run: () => navigate('/admin/permissions') });
     if (can('logs.view')) list.push({ id: 'logs', label: 'Login Logs', hint: 'ประวัติการเข้าใช้', icon: ScrollText, run: () => navigate('/admin/login-logs') });
     list.push({ id: 'logout', label: 'ออกจากระบบ', hint: 'Logout', icon: LogOut, run: () => { logout(); navigate('/login'); } });
     return list;

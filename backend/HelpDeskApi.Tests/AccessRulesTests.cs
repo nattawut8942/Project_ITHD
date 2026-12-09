@@ -38,30 +38,43 @@ public class ResolveRoleTests
 public class PermissionsTests
 {
     [Fact]
-    public void Admin_has_all_five_permissions()
+    public void Admin_has_every_permission_by_default()
     {
-        var perms = AccessRules.PermissionsFor(AccessRules.RoleAdmin);
-        Assert.Equal(5, perms.Count);
+        var perms = AccessRules.DefaultPermissionsFor(AccessRules.RoleAdmin);
+        Assert.Equal(10, perms.Count);
+        Assert.Contains(AccessRules.PermMasterView, perms);
+        Assert.Contains(AccessRules.PermMasterCreate, perms);
         Assert.Contains(AccessRules.PermMasterEdit, perms);
-        Assert.Contains(AccessRules.PermUsersManage, perms);
+        Assert.Contains(AccessRules.PermMasterDelete, perms);
+        Assert.Contains(AccessRules.PermUsersView, perms);
+        Assert.Contains(AccessRules.PermUsersRole, perms);
+        Assert.Contains(AccessRules.PermRolesManage, perms);
         Assert.Contains(AccessRules.PermLogsView, perms);
         Assert.Contains(AccessRules.PermTicketsManage, perms);
         Assert.Contains(AccessRules.PermTicketsCorrect, perms);
     }
 
     [Fact]
+    public void Admin_locked_permissions_are_part_of_admin_defaults()
+    {
+        var perms = AccessRules.DefaultPermissionsFor(AccessRules.RoleAdmin);
+        foreach (var locked in AccessRules.AdminLockedPermissions)
+            Assert.Contains(locked, perms);
+    }
+
+    [Fact]
     public void It_staff_can_only_manage_tickets()
     {
-        var perms = AccessRules.PermissionsFor(AccessRules.RoleItStaff);
+        var perms = AccessRules.DefaultPermissionsFor(AccessRules.RoleItStaff);
         Assert.Equal(new[] { AccessRules.PermTicketsManage }, perms);
     }
 
     [Fact]
     public void Regular_user_has_no_permissions()
     {
-        Assert.Empty(AccessRules.PermissionsFor(AccessRules.RoleUser));
-        Assert.Empty(AccessRules.PermissionsFor("anything-else"));
-        Assert.Empty(AccessRules.PermissionsFor(null));
+        Assert.Empty(AccessRules.DefaultPermissionsFor(AccessRules.RoleUser));
+        Assert.Empty(AccessRules.DefaultPermissionsFor("anything-else"));
+        Assert.Empty(AccessRules.DefaultPermissionsFor(null));
     }
 
     [Theory]
@@ -88,6 +101,7 @@ public class PermissionsTests
         Assert.True(withLogs.HasPermission("logs.view"));
         Assert.True(withLogs.HasPermission("LOGS.VIEW"));
         Assert.False(withLogs.HasPermission("master.edit"));
+        Assert.False(withLogs.HasPermission("master.create"));
         Assert.False(without.HasPermission("logs.view"));
     }
 }

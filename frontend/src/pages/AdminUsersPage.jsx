@@ -23,7 +23,8 @@ const authHeaders = () => ({ Authorization: `Bearer ${localStorage.getItem('auth
 export default function AdminUsersPage() {
     const { user, logout, can } = useAuth();
     const navigate = useNavigate();
-    const canManage = can('users.manage');
+    const canManage = can('users.view');
+    const canChangeRole = can('users.role');
     const [mobileOpen, setMobileOpen] = useState(false);
 
     const [items, setItems] = useState([]);
@@ -202,7 +203,8 @@ export default function AdminUsersPage() {
                                                         <div className="flex items-center gap-2">
                                                             <select
                                                                 value={draft ?? row.role}
-                                                                disabled={savingEmp === row.empCode}
+                                                                disabled={savingEmp === row.empCode || !canChangeRole}
+                                                                title={canChangeRole ? undefined : 'ไม่มีสิทธิ์เปลี่ยนบทบาท'}
                                                                 aria-label={`บทบาทของ ${row.name || row.empCode}`}
                                                                 onChange={e => setDrafts(d => ({ ...d, [row.empCode]: e.target.value }))}
                                                                 className="rounded-lg border border-line bg-surface px-2.5 py-1.5 text-sm font-semibold focus:border-ink focus:outline-none focus:ring-4 focus:ring-ink/10"

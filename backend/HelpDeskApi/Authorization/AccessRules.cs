@@ -10,11 +10,20 @@ public static class AccessRules
     public const string RoleItStaff = "it_staff";
     public const string RoleUser = "user";
 
+    // สิทธิ์แยกตามฟังก์ชัน (ต้องตรงกับ dbo.ithd_permissions)
+    public const string PermMasterView = "master.view";
+    public const string PermMasterCreate = "master.create";
     public const string PermMasterEdit = "master.edit";
-    public const string PermUsersManage = "users.manage";
+    public const string PermMasterDelete = "master.delete";
+    public const string PermUsersView = "users.view";
+    public const string PermUsersRole = "users.role";
+    public const string PermRolesManage = "roles.manage";
     public const string PermLogsView = "logs.view";
     public const string PermTicketsManage = "tickets.manage";
     public const string PermTicketsCorrect = "tickets.correct";
+
+    /// <summary>สิทธิ์ที่ admin ต้องมีเสมอ เพื่อไม่ให้ระบบล็อกตัวเองออกจากการจัดการ</summary>
+    public static readonly string[] AdminLockedPermissions = { PermRolesManage, PermUsersRole };
 
     public const string ItStaffCostCenter = "7510";
 
@@ -35,10 +44,18 @@ public static class AccessRules
     public static string DefaultRoleFor(string? costCenter) =>
         (costCenter ?? "").Trim() == ItStaffCostCenter ? RoleItStaff : RoleUser;
 
-    /// <summary>สิทธิ์ของแต่ละบทบาท</summary>
-    public static List<string> PermissionsFor(string? role) => role switch
+    /// <summary>
+    /// สิทธิ์เริ่มต้นของแต่ละบทบาทในโค้ด ใช้เป็น fallback เมื่ออ่านตารางสิทธิ์ไม่ได้
+    /// ค่าที่ใช้จริงมาจาก dbo.ithd_role_permissions ผ่าน RolePermissionStore
+    /// </summary>
+    public static List<string> DefaultPermissionsFor(string? role) => role switch
     {
-        RoleAdmin => new List<string> { PermMasterEdit, PermUsersManage, PermLogsView, PermTicketsManage, PermTicketsCorrect },
+        RoleAdmin => new List<string>
+        {
+            PermMasterView, PermMasterCreate, PermMasterEdit, PermMasterDelete,
+            PermUsersView, PermUsersRole, PermRolesManage,
+            PermLogsView, PermTicketsManage, PermTicketsCorrect
+        },
         RoleItStaff => new List<string> { PermTicketsManage },
         _ => new List<string>()
     };

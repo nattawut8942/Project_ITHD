@@ -25,14 +25,16 @@ public class AuthController : ControllerBase
     private readonly DbConnectionFactory _db;
     private readonly UserService _userService;
     private readonly IConfiguration _config;
+    private readonly RolePermissionStore _rolePermissions;
 
     public AuthController(IHttpClientFactory httpClientFactory, DbConnectionFactory db,
-        UserService userService, IConfiguration config)
+        UserService userService, IConfiguration config, RolePermissionStore rolePermissions)
     {
         _httpClientFactory = httpClientFactory;
         _db = db;
         _userService = userService;
         _config = config;
+        _rolePermissions = rolePermissions;
     }
 
     // POST /api/auth/authen  (login)
@@ -149,7 +151,7 @@ public class AuthController : ControllerBase
             await UpdateLoginStatsAsync(empCode, position, role);
             await WriteLoginLogAsync(body.Username, empCode, true, "success");
 
-            user.Permissions = AccessRules.PermissionsFor(role);
+            user.Permissions = await _rolePermissions.PermissionsForAsync(role);
             var token = GenerateJwt(user);
 
             Console.WriteLine($"✅ Login success: {empCode} | Role: {role}");

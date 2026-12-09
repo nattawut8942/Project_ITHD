@@ -3,7 +3,7 @@ import EmployeeAvatar from './EmployeeAvatar';
 import { API_BASE } from '../config/api';
 import ThemeToggle from './ThemeToggle';
 import { useNavigate, useLocation } from 'react-router-dom';
-import { Computer, LogOut, LayoutDashboard, Ticket, User, BarChart2, Database, ChevronRight, Monitor, X, ShieldCheck, History, Wrench } from 'lucide-react';
+import { Computer, LogOut, LayoutDashboard, Ticket, User, BarChart2, Database, ChevronRight, Monitor, X, ShieldCheck, History, Wrench, Users, KeyRound } from 'lucide-react';
 import logodaikin from '../../public/icon-daikin (Custom).png';
 
 export default function Sidebar({ user, isITStaff, logout, mobileOpen, setMobileOpen }) {
@@ -230,7 +230,7 @@ export default function Sidebar({ user, isITStaff, logout, mobileOpen, setMobile
                   active={isActive('/report')}
                   onClick={() => handleMenuClick('/report')}
                 />
-                {Array.isArray(user?.permissions) && user.permissions.includes('master.edit') && (
+                {Array.isArray(user?.permissions) && user.permissions.includes('master.view') && (
                   <MenuButton
                     label="Master Data"
                     icon={Database}
@@ -239,12 +239,21 @@ export default function Sidebar({ user, isITStaff, logout, mobileOpen, setMobile
                     adminBadge={true}
                   />
                 )}
-                {Array.isArray(user?.permissions) && user.permissions.includes('users.manage') && (
+                {Array.isArray(user?.permissions) && user.permissions.includes('users.view') && (
                   <MenuButton
-                    label="จัดการสิทธิ์"
-                    icon={ShieldCheck}
+                    label="จัดการผู้ใช้"
+                    icon={Users}
                     active={isActive('/admin/users')}
                     onClick={() => handleMenuClick('/admin/users')}
+                    adminBadge={true}
+                  />
+                )}
+                {Array.isArray(user?.permissions) && user.permissions.includes('roles.manage') && (
+                  <MenuButton
+                    label="สิทธิ์ตามบทบาท"
+                    icon={KeyRound}
+                    active={isActive('/admin/permissions')}
+                    onClick={() => handleMenuClick('/admin/permissions')}
                     adminBadge={true}
                   />
                 )}

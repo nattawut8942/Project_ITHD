@@ -10,6 +10,7 @@ import ReportPage from './pages/ReportPage';
 import MasterDataPage from './pages/MasterDataPage';
 import TVMonitor from './pages/TVMonitor';
 import AdminUsersPage from './pages/AdminUsersPage';
+import AdminPermissionsPage from './pages/AdminPermissionsPage';
 import AdminLoginLogsPage from './pages/AdminLoginLogsPage';
 import CommandPalette from './components/CommandPalette';
 
@@ -72,6 +73,14 @@ function App() {
                         element={
                             <ProtectedRoute>
                                 <AdminUsersPage />
+                            </ProtectedRoute>
+                        }
+                    />
+                    <Route
+                        path="/admin/permissions"
+                        element={
+                            <ProtectedRoute>
+                                <AdminPermissionsPage />
                             </ProtectedRoute>
                         }
                     />

@@ -39,7 +39,10 @@ export default function MasterDataPage() {
   const { user, logout } = useAuth();
   const navigate = useNavigate();
   const isITStaff = ['admin', 'it_staff'].includes(user?.role);
-  const canMaster = Array.isArray(user?.permissions) && user.permissions.includes('master.edit');
+  const hasPerm = (code) => Array.isArray(user?.permissions) && user.permissions.includes(code);
+  const canMaster = hasPerm('master.view');
+  const canCreate = hasPerm('master.create');
+  const canEdit = hasPerm('master.edit');
   const [mobileOpen, setMobileOpen] = useState(false);
 
   const [data, setData] = useState({});
@@ -244,6 +247,8 @@ export default function MasterDataPage() {
                     <p className="text-xs text-muted mt-0.5">รายการทั้งหมดในหมวดหมู่นี้</p>
                   </div>
                   <button
+                    disabled={!canCreate}
+                    title={canCreate ? undefined : 'ไม่มีสิทธิ์เพิ่มรายการ'}
                     onClick={() => { setShowAdd(!showAdd); setAddForm({ name: '', icon: '', parent_id: '' }); }}
                     className={`flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-bold transition-all shadow-soft ${showAdd
                         ? 'bg-slate-200 text-ink-soft hover:bg-slate-300'
@@ -389,6 +394,7 @@ export default function MasterDataPage() {
                                 handleEdit={handleEdit}
                                 handleDelete={handleDelete}
                                 handleToggle={handleToggle}
+                                canEdit={canEdit}
                                 groupKey={`p${parent.id}`}
                                 groupItems={children}
                                 dnd={dnd}
@@ -411,6 +417,7 @@ export default function MasterDataPage() {
                           handleEdit={handleEdit}
                           handleDelete={handleDelete}
                           handleToggle={handleToggle}
+                          canEdit={canEdit}
                           groupKey="root"
                           groupItems={items}
                           dnd={dnd}
@@ -446,7 +453,7 @@ export default function MasterDataPage() {
 }
 
 // Sub-component สำหรับแถวข้อมูล (ลากวางเพื่อเรียงลำดับ)
-function ItemRow({ item, section, editItem, setEditItem, handleEdit, handleDelete, handleToggle, groupKey, groupItems, dnd, indent }) {
+function ItemRow({ item, section, editItem, setEditItem, handleEdit, handleDelete, handleToggle, canEdit, groupKey, groupItems, dnd, indent }) {
   const isActive = item.is_active !== false && item.is_active !== 0;
   const isEditing = editItem?.id === item.id;
   const { drag, setDrag, overId, setOverId, onReorder } = dnd;
@@ -532,7 +539,7 @@ function ItemRow({ item, section, editItem, setEditItem, handleEdit, handleDelet
           <div className="opacity-100 md:opacity-0 md:group-hover:opacity-100 transition-opacity flex gap-1.5">
             <button
               type="button"
-              disabled={myIdx === 0}
+              disabled={myIdx === 0 || !canEdit}
               onClick={() => onReorder(groupItems, item.id, groupItems[myIdx - 1].id)}
               aria-label={`ย้าย ${item.name} ขึ้น`}
               className="p-2 text-muted bg-white border border-line hover:text-blue-600 hover:bg-blue-50 rounded-lg transition-colors disabled:opacity-30 disabled:cursor-not-allowed"
@@ -541,7 +548,7 @@ function ItemRow({ item, section, editItem, setEditItem, handleEdit, handleDelet
             </button>
             <button
               type="button"
-              disabled={myIdx === groupItems.length - 1}
+              disabled={myIdx === groupItems.length - 1 || !canEdit}
               onClick={() => onReorder(groupItems, item.id, groupItems[myIdx + 1].id)}
               aria-label={`ย้าย ${item.name} ลง`}
               className="p-2 text-muted bg-white border border-line hover:text-blue-600 hover:bg-blue-50 rounded-lg transition-colors disabled:opacity-30 disabled:cursor-not-allowed"
@@ -550,14 +557,15 @@ function ItemRow({ item, section, editItem, setEditItem, handleEdit, handleDelet
             </button>
             <button
               type="button"
+              disabled={!canEdit}
               onClick={() => handleToggle(item)}
-              title={isActive ? 'ปิดใช้งาน' : 'เปิดใช้งาน'}
+              title={canEdit ? (isActive ? 'ปิดใช้งาน' : 'เปิดใช้งาน') : 'ไม่มีสิทธิ์แก้ไข'}
               aria-label={`${isActive ? 'ปิดใช้งาน' : 'เปิดใช้งาน'} ${item.name}`}
               className={`p-1.5 bg-white border border-line rounded-lg transition-colors ${isActive ? 'text-muted hover:text-amber-600 hover:bg-amber-50' : 'text-emerald-600 hover:bg-emerald-50'}`}
             >
               {isActive ? <PowerOff className="w-3 h-3" /> : <Power className="w-3 h-3" />}
             </button>
-            <button onClick={() => setEditItem({ ...item })} className="p-2 text-muted bg-white border border-line hover:text-blue-600 hover:bg-blue-50 rounded-lg transition-colors">
+            <button disabled={!canEdit} onClick={() => setEditItem({ ...item })} className="p-2 text-muted bg-white border border-line hover:text-blue-600 hover:bg-blue-50 rounded-lg transition-colors disabled:opacity-30 disabled:cursor-not-allowed">
               <Pencil className="w-3 h-3" />
             </button>
           </div>

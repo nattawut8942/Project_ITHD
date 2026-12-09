@@ -16,6 +16,7 @@ builder.Services.AddHttpClient();       // equivalent of axios usage in authCont
 builder.Services.AddMemoryCache();      // equivalent of the in-memory Map cache in userService.js
 
 builder.Services.AddSingleton<DbConnectionFactory>();
+builder.Services.AddSingleton<HelpDeskApi.Authorization.RolePermissionStore>();
 builder.Services.AddScoped<UserService>();
 builder.Services.AddScoped<EmailLogService>();
 builder.Services.AddScoped<EmailService>();

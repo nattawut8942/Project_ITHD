@@ -25,7 +25,7 @@ public partial class AdminController : ControllerBase
 
     // GET /api/admin/login-logs?empCode=&username=&success=&from=&to=&page=1&pageSize=50
     [HttpGet("login-logs")]
-    [RequirePermission("logs.view")]
+    [RequirePermission(AccessRules.PermLogsView)]
     public async Task<IActionResult> GetLoginLogs(
         [FromQuery] string? empCode,
         [FromQuery] string? username,
@@ -107,7 +107,7 @@ public partial class AdminController
 
     // GET /api/admin/users?search=&role=&page=1&pageSize=50
     [HttpGet("users")]
-    [RequirePermission("users.manage")]
+    [RequirePermission(AccessRules.PermUsersView)]
     public async Task<IActionResult> GetUsers(
         [FromQuery] string? search,
         [FromQuery] string? role,
@@ -149,7 +149,7 @@ public partial class AdminController
 
     // PUT /api/admin/users/{empCode}/role   body: { "role": "admin" | "it_staff" | "user" }
     [HttpPut("users/{empCode}/role")]
-    [RequirePermission("users.manage")]
+    [RequirePermission(AccessRules.PermUsersRole)]
     public async Task<IActionResult> SetUserRole(string empCode, [FromBody] SetRoleRequest body)
     {
         var target = (empCode ?? "").Trim();

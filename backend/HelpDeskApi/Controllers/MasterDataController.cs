@@ -143,7 +143,7 @@ public class MasterDataController : ControllerBase
     // ── CRUD helpers (admin only, checked via [RequirePermission("master.edit")]) ──────────────
 
     [HttpPost("{table}")]
-    [RequirePermission("master.edit")]
+    [RequirePermission(AccessRules.PermMasterCreate)]
     public async Task<IActionResult> CreateMasterItem(string table, [FromBody] MasterItemCreateRequest body)
     {
         if (!Tables.TryGetValue(table, out var tbl))
@@ -197,7 +197,7 @@ public class MasterDataController : ControllerBase
     }
 
     [HttpPut("{table}/{id:int}")]
-    [RequirePermission("master.edit")]
+    [RequirePermission(AccessRules.PermMasterEdit)]
     public async Task<IActionResult> UpdateMasterItem(string table, int id, [FromBody] MasterItemUpdateRequest body)
     {
         if (!Tables.TryGetValue(table, out var tbl))
@@ -229,7 +229,7 @@ public class MasterDataController : ControllerBase
     }
 
     [HttpDelete("{table}/{id:int}")]
-    [RequirePermission("master.edit")]
+    [RequirePermission(AccessRules.PermMasterDelete)]
     public async Task<IActionResult> DeleteMasterItem(string table, int id)
     {
         if (!Tables.TryGetValue(table, out var tbl))
@@ -247,7 +247,7 @@ public class MasterDataController : ControllerBase
 
     // PUT /api/master/{table}/{id}/move  body: { "direction": "up" | "down" }
     [HttpPut("{table}/{id:int}/move")]
-    [RequirePermission("master.edit")]
+    [RequirePermission(AccessRules.PermMasterEdit)]
     public async Task<IActionResult> MoveMasterItem(string table, int id, [FromBody] MasterItemMoveRequest body)
     {
         if (!Tables.TryGetValue(table, out var tbl))
@@ -297,7 +297,7 @@ public class MasterDataController : ControllerBase
 
     // PUT /api/master/{table}/reorder  body: { "ids": [3,1,2] }  (ลำดับใหม่ของรายการในกลุ่มเดียวกัน)
     [HttpPut("{table}/reorder")]
-    [RequirePermission("master.edit")]
+    [RequirePermission(AccessRules.PermMasterEdit)]
     public async Task<IActionResult> ReorderMasterItems(string table, [FromBody] MasterItemReorderRequest body)
     {
         if (!Tables.TryGetValue(table, out var tbl))
