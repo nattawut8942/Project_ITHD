@@ -45,8 +45,8 @@ export default function AdminPermissionsPage() {
         setLoading(true);
         try {
             const res = await fetch(`${API_BASE}/admin/permissions/matrix`, { headers: authHeaders() });
-            const data = await res.json();
-            if (!res.ok || !data.success) throw new Error(data.message || 'โหลดข้อมูลสิทธิ์ไม่สำเร็จ');
+            const data = await res.json().catch(() => ({}));
+            if (!res.ok || !data.success) throw new Error(data.message || `โหลดข้อมูลสิทธิ์ไม่สำเร็จ (HTTP ${res.status})`);
             const d = data.data;
             const nextSaved = {};
             (d.roles || []).forEach(r => { nextSaved[r.code] = new Set(r.permissions || []); });

@@ -39,8 +39,8 @@ export default function UserOverridesModal({ empCode, name, selfEmpCode, onClose
             setLoading(true);
             try {
                 const res = await fetch(`${API_BASE}/admin/permissions/users/${encodeURIComponent(empCode)}`, { headers: authHeaders() });
-                const json = await res.json();
-                if (!res.ok || !json.success) throw new Error(json.message || 'โหลดสิทธิ์ไม่สำเร็จ');
+                const json = await res.json().catch(() => ({}));
+                if (!res.ok || !json.success) throw new Error(json.message || `โหลดสิทธิ์ไม่สำเร็จ (HTTP ${res.status})`);
                 if (cancelled) return;
                 const eff = new Set(json.data.effective || []);
                 setData(json.data);
