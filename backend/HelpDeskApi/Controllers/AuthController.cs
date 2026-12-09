@@ -151,7 +151,7 @@ public class AuthController : ControllerBase
             await UpdateLoginStatsAsync(empCode, position, role);
             await WriteLoginLogAsync(body.Username, empCode, true, "success");
 
-            user.Permissions = await _rolePermissions.PermissionsForAsync(role);
+            user.Permissions = await _rolePermissions.EffectivePermissionsAsync(empCode, role);
             var token = GenerateJwt(user);
 
             Console.WriteLine($"✅ Login success: {empCode} | Role: {role}");

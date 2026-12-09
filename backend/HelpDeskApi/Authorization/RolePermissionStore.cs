@@ -3,6 +3,13 @@ using HelpDeskApi.Data;
 
 namespace HelpDeskApi.Authorization;
 
+/// <summary>สิทธิ์รายบุคคลหนึ่งรายการ (dbo.ithd_user_permissions)</summary>
+public class UserOverrideRow
+{
+    public string Perm { get; set; } = "";
+    public string Mode { get; set; } = "";
+}
+
 /// <summary>รายการสิทธิ์หนึ่งรายการใน catalog (dbo.ithd_permissions)</summary>
 public class PermissionCatalogItem
 {
@@ -36,6 +43,33 @@ public class RolePermissionStore
 
         var all = await AllGrantsAsync();
         return all.TryGetValue(role, out var list) ? new List<string>(list) : new List<string>();
+    }
+
+    /// <summary>สิทธิ์ที่ใช้จริงของผู้ใช้ = บทบาท + สิทธิ์รายบุคคล (ถ้าอ่านไม่ได้ จะใช้สิทธิ์ของบทบาท)</summary>
+    public async Task<List<string>> EffectivePermissionsAsync(string empCode, string? role)
+    {
+        var rolePerms = await PermissionsForAsync(role);
+        try
+        {
+            var overrides = await UserOverridesAsync(empCode);
+            return AccessRules.ApplyOverrides(rolePerms, overrides.Select(o => (o.Perm, o.Mode)))
+                .OrderBy(x => x).ToList();
+        }
+        catch (Exception e)
+        {
+            Console.Error.WriteLine($"⚠️ User overrides fallback to role permissions: {e.Message}");
+            return rolePerms;
+        }
+    }
+
+    /// <summary>สิทธิ์รายบุคคลที่ตั้งไว้ของผู้ใช้หนึ่งคน (อ่านตรงจากฐานข้อมูล ไม่ใช้แคช)</summary>
+    public async Task<List<UserOverrideRow>> UserOverridesAsync(string empCode)
+    {
+        using var conn = await _db.GetOpenConnectionAsync();
+        var rows = await conn.QueryAsync<UserOverrideRow>(
+            "SELECT perm_code AS Perm, mode AS Mode FROM dbo.ithd_user_permissions WHERE empCode = @empCode",
+            new { empCode });
+        return rows.ToList();
     }
 
     /// <summary>สิทธิ์ของทุกบทบาท (ใช้กับหน้า matrix)</summary>

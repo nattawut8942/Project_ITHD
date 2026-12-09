@@ -60,6 +60,21 @@ public static class AccessRules
         _ => new List<string>()
     };
 
+    /// <summary>
+    /// สิทธิ์ที่ใช้จริงของผู้ใช้ = สิทธิ์ของบทบาท + สิทธิ์รายบุคคล
+    /// mode "grant" เพิ่มสิทธิ์ให้ ส่วน "revoke" ถอนสิทธิ์ที่บทบาทให้มา (รหัสอื่นถูกข้าม)
+    /// </summary>
+    public static HashSet<string> ApplyOverrides(IEnumerable<string> rolePerms, IEnumerable<(string Perm, string Mode)> overrides)
+    {
+        var set = new HashSet<string>(rolePerms, StringComparer.OrdinalIgnoreCase);
+        foreach (var (perm, mode) in overrides)
+        {
+            if (string.Equals(mode, "grant", StringComparison.OrdinalIgnoreCase)) set.Add(perm);
+            else if (string.Equals(mode, "revoke", StringComparison.OrdinalIgnoreCase)) set.Remove(perm);
+        }
+        return set;
+    }
+
     /// <summary>IT staff = admin หรือ it_staff</summary>
     public static bool IsItStaffRole(string? role) => role is RoleAdmin or RoleItStaff;
 

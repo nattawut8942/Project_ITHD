@@ -7,6 +7,7 @@ import { API_BASE } from '../config/api';
 import Sidebar from '../components/Sidebar';
 import MobileNavbar from '../components/MobileNavbar';
 import EmployeeAvatar from '../components/EmployeeAvatar';
+import UserOverridesModal from '../components/UserOverridesModal';
 import { Search, ShieldCheck, Save, X, Loader2, Users, AlertCircle, CheckCircle2 } from 'lucide-react';
 import { formatThaiDateTime } from '../utils/styleHelpers';
 
@@ -25,6 +26,8 @@ export default function AdminUsersPage() {
     const navigate = useNavigate();
     const canManage = can('users.view');
     const canChangeRole = can('users.role');
+    const canManagePerms = can('roles.manage');
+    const [overrideFor, setOverrideFor] = useState(null);  // { empCode, name } ของผู้ใช้ที่เปิดหน้าสิทธิ์รายบุคคล
     const [mobileOpen, setMobileOpen] = useState(false);
 
     const [items, setItems] = useState([]);
@@ -111,6 +114,15 @@ export default function AdminUsersPage() {
         <div className="min-h-screen bg-paper text-ink font-sans flex flex-col md:flex-row overflow-hidden">
             <MobileNavbar user={user} onMenuClick={() => setMobileOpen(true)} />
             <Sidebar user={user} isITStaff={true} logout={logout} mobileOpen={mobileOpen} setMobileOpen={setMobileOpen} />
+            {overrideFor && (
+                <UserOverridesModal
+                    empCode={overrideFor.empCode}
+                    name={overrideFor.name}
+                    selfEmpCode={user?.empcode}
+                    onClose={() => setOverrideFor(null)}
+                    onSaved={(msg) => { setNotice({ type: 'ok', text: msg || 'บันทึกสิทธิ์รายบุคคลแล้ว' }); }}
+                />
+            )}
 
             <main className="flex-1 flex flex-col h-screen overflow-hidden p-0 md:p-6">
                 <div className="bg-surface rounded-lg shadow-soft flex flex-col h-full overflow-hidden border border-line">
@@ -124,16 +136,16 @@ export default function AdminUsersPage() {
                                 <p className="text-sm text-muted mt-1">กำหนดบทบาทของพนักงานทั้งหมด ({counts.total.toLocaleString('th-TH')} คน)</p>
                             </div>
                         </div>
-                        <div className="relative w-full xl:w-80">
-                            <Search className="w-4 h-4 text-muted absolute left-3 top-1/2 -translate-y-1/2" />
+                        <label className="flex w-full items-center gap-2 rounded-lg border border-line bg-surface px-3 xl:w-80 focus-within:border-ink focus-within:ring-4 focus-within:ring-ink/10">
+                            <Search className="w-4 h-4 shrink-0 text-muted" />
                             <input
                                 type="search"
                                 value={search}
                                 onChange={e => setSearch(e.target.value)}
                                 placeholder="ค้นหาชื่อ รหัส หรืออีเมล"
-                                className="w-full rounded-full border border-line bg-paper py-2 pl-9 pr-4 text-sm focus:border-ink focus:bg-surface focus:outline-none focus:ring-4 focus:ring-ink/10"
+                                className="w-full bg-transparent py-2 text-sm placeholder:text-muted focus:outline-none"
                             />
-                        </div>
+                        </label>
                     </header>
 
                     <div className="px-6 py-3 border-b border-line bg-surface flex flex-wrap items-center gap-2">
@@ -248,7 +260,18 @@ export default function AdminUsersPage() {
                                                                 </button>
                                                             </div>
                                                         ) : (
-                                                            <p className="text-right text-xs text-slate-400">{isSelf ? 'บทบาทของคุณ' : ''}</p>
+                                                            <div className="flex items-center justify-end gap-2">
+                                                                {canManagePerms && (
+                                                                    <button
+                                                                        type="button"
+                                                                        onClick={() => setOverrideFor({ empCode: row.empCode, name: row.name })}
+                                                                        className="inline-flex min-h-[36px] items-center rounded-lg border border-line bg-surface px-3 text-xs font-semibold text-violet-700 hover:bg-violet-50"
+                                                                    >
+                                                                        สิทธิ์รายบุคคล
+                                                                    </button>
+                                                                )}
+                                                                <p className="text-right text-xs text-slate-400">{isSelf ? 'บทบาทของคุณ' : ''}</p>
+                                                            </div>
                                                         )}
                                                     </td>
                                                 </tr>

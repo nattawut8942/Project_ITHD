@@ -14,7 +14,7 @@ namespace HelpDeskApi.Controllers;
 [ApiController]
 [Route("api/admin/permissions")]
 [Authorize]
-public class AdminPermissionsController : ControllerBase
+public partial class AdminPermissionsController : ControllerBase
 {
     private readonly DbConnectionFactory _db;
     private readonly RolePermissionStore _store;
@@ -127,4 +127,131 @@ public class AdminPermissionsController : ControllerBase
 public class SetRolePermissionsRequest
 {
     public List<string>? Permissions { get; set; }
+}
+
+public class SetUserOverridesRequest
+{
+    public List<UserOverrideItem>? Overrides { get; set; }
+}
+
+public class UserOverrideItem
+{
+    public string? Perm { get; set; }
+    public string? Mode { get; set; }
+}
+
+public partial class AdminPermissionsController
+{
+    // GET /api/admin/permissions/users/{empCode}
+    [HttpGet("users/{empCode}")]
+    [RequirePermission(AccessRules.PermRolesManage)]
+    public async Task<IActionResult> GetUserOverrides(string empCode)
+    {
+        var target = (empCode ?? "").Trim();
+        using var conn = await _db.GetOpenConnectionAsync();
+        var user = await conn.QueryFirstOrDefaultAsync<UserBasicRow>(
+            "SELECT Name AS Name, Role AS Role FROM dbo.ithd_users WHERE empCode = @target", new { target });
+        if (user == null)
+            return NotFound(ApiResponse.Fail("ไม่พบผู้ใช้นี้"));
+
+        var role = user.Role ?? AccessRules.RoleUser;
+        var rolePerms = await _store.PermissionsForAsync(role);
+        var overrides = await _store.UserOverridesAsync(target);
+        var effective = AccessRules.ApplyOverrides(rolePerms, overrides.Select(o => (o.Perm, o.Mode)))
+            .OrderBy(x => x).ToList();
+        var catalog = await _store.CatalogAsync();
+
+        return Ok(ApiResponse<object>.Ok(new
+        {
+            empCode = target,
+            name = user.Name,
+            role,
+            rolePermissions = rolePerms,
+            overrides = overrides.Select(o => new { perm = o.Perm, mode = o.Mode }),
+            effective,
+            permissions = catalog,
+            lockedPermissions = AccessRules.AdminLockedPermissions
+        }));
+    }
+
+    // PUT /api/admin/permissions/users/{empCode}   body: { "overrides": [{ "perm": "...", "mode": "grant" | "revoke" }] }
+    [HttpPut("users/{empCode}")]
+    [RequirePermission(AccessRules.PermRolesManage)]
+    public async Task<IActionResult> SetUserOverrides(string empCode, [FromBody] SetUserOverridesRequest body)
+    {
+        var target = (empCode ?? "").Trim();
+        var actor = User.GetEmpCode();
+
+        var items = (body?.Overrides ?? new List<UserOverrideItem>()).ToList();
+        var normalized = new List<(string Perm, string Mode)>();
+        foreach (var item in items)
+        {
+            var perm = (item.Perm ?? "").Trim();
+            var mode = (item.Mode ?? "").Trim().ToLowerInvariant();
+            if (mode != "grant" && mode != "revoke")
+                return BadRequest(ApiResponse.Fail($"โหมดไม่ถูกต้องสำหรับสิทธิ์ {perm} (ใช้ grant หรือ revoke)"));
+            normalized.Add((perm, mode));
+        }
+
+        var duplicates = normalized.GroupBy(x => x.Perm, StringComparer.OrdinalIgnoreCase)
+            .Where(g => g.Count() > 1).Select(g => g.Key).ToList();
+        if (duplicates.Count > 0)
+            return BadRequest(ApiResponse.Fail($"สิทธิ์ซ้ำ: {string.Join(", ", duplicates)}"));
+
+        var catalog = await _store.CatalogAsync();
+        var known = catalog.Select(c => c.Code).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var unknown = normalized.Where(x => !known.Contains(x.Perm)).Select(x => x.Perm).ToList();
+        if (unknown.Count > 0)
+            return BadRequest(ApiResponse.Fail($"ไม่รู้จักสิทธิ์: {string.Join(", ", unknown)}"));
+
+        using var conn = await _db.GetOpenConnectionAsync();
+        var user = await conn.QueryFirstOrDefaultAsync<UserBasicRow>(
+            "SELECT Name AS Name, Role AS Role FROM dbo.ithd_users WHERE empCode = @target", new { target });
+        if (user == null)
+            return NotFound(ApiResponse.Fail("ไม่พบผู้ใช้นี้"));
+
+        var role = user.Role ?? AccessRules.RoleUser;
+        var rolePerms = await _store.PermissionsForAsync(role);
+        var effective = AccessRules.ApplyOverrides(rolePerms, normalized);
+
+        // กันล็อกตัวเอง และกันไม่ให้ admin ไม่มีสิทธิ์ที่ระบบล็อกไว้
+        if (string.Equals(role, AccessRules.RoleAdmin, StringComparison.OrdinalIgnoreCase))
+        {
+            var missing = AccessRules.AdminLockedPermissions.Where(l => !effective.Contains(l)).ToList();
+            if (missing.Count > 0)
+                return BadRequest(ApiResponse.Fail($"admin ต้องมีสิทธิ์ {string.Join(", ", missing)} เสมอ"));
+        }
+        if (string.Equals(target, actor, StringComparison.OrdinalIgnoreCase) && !effective.Contains(AccessRules.PermRolesManage))
+            return BadRequest(ApiResponse.Fail("ไม่สามารถถอนสิทธิ์ roles.manage ของตัวเองได้"));
+
+        var before = (await _store.UserOverridesAsync(target)).Select(o => $"{o.Mode}:{o.Perm}").OrderBy(x => x).ToList();
+
+        using var tx = conn.BeginTransaction();
+        await conn.ExecuteAsync("DELETE FROM dbo.ithd_user_permissions WHERE empCode = @target", new { target }, tx);
+        foreach (var (perm, mode) in normalized)
+        {
+            await conn.ExecuteAsync(
+                @"INSERT INTO dbo.ithd_user_permissions (empCode, perm_code, mode, granted_by, granted_at)
+                  VALUES (@target, @perm, @mode, @actor, SYSDATETIME())",
+                new { target, perm, mode, actor }, tx);
+        }
+        tx.Commit();
+
+        var after = normalized.Select(x => $"{x.Mode}:{x.Perm}").OrderBy(x => x).ToList();
+        var details = $"ก่อน: {(before.Count > 0 ? string.Join(", ", before) : "-")}; " +
+                      $"หลัง: {(after.Count > 0 ? string.Join(", ", after) : "-")}";
+        await AdminActionLog.WriteAsync(_db, User, "User Permission Overrides Changed", target, details);
+
+        return Ok(ApiResponse<object>.Ok(new
+        {
+            empCode = target,
+            effective = effective.OrderBy(x => x).ToList()
+        }, "บันทึกสิทธิ์รายบุคคลแล้ว (มีผลเมื่อผู้ใช้เข้าสู่ระบบใหม่)"));
+    }
+}
+
+public class UserBasicRow
+{
+    public string? Name { get; set; }
+    public string? Role { get; set; }
 }

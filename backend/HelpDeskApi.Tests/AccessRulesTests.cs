@@ -106,6 +106,40 @@ public class PermissionsTests
     }
 }
 
+public class OverrideRuleTests
+{
+    private static readonly string[] Staff = { AccessRules.PermTicketsManage };
+
+    [Fact]
+    public void Grant_adds_permission_to_role_set()
+    {
+        var result = AccessRules.ApplyOverrides(Staff, new[] { (AccessRules.PermMasterEdit, "grant") });
+        Assert.Contains(AccessRules.PermMasterEdit, result);
+        Assert.Contains(AccessRules.PermTicketsManage, result);
+    }
+
+    [Fact]
+    public void Revoke_removes_permission_from_role_set()
+    {
+        var result = AccessRules.ApplyOverrides(Staff, new[] { (AccessRules.PermTicketsManage, "revoke") });
+        Assert.Empty(result);
+    }
+
+    [Fact]
+    public void Unknown_mode_is_ignored()
+    {
+        var result = AccessRules.ApplyOverrides(Staff, new[] { (AccessRules.PermMasterEdit, "maybe") });
+        Assert.Equal(new[] { AccessRules.PermTicketsManage }, result.ToArray());
+    }
+
+    [Fact]
+    public void Empty_overrides_keep_role_permissions()
+    {
+        var result = AccessRules.ApplyOverrides(Staff, Array.Empty<(string, string)>());
+        Assert.Equal(new[] { AccessRules.PermTicketsManage }, result.ToArray());
+    }
+}
+
 public class CancelRuleTests
 {
     [Fact]
