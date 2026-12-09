@@ -132,7 +132,7 @@ export default function ITServiceDesk() {
   const measureHelper = () => {
     const r = helperBtnRef.current?.getBoundingClientRect();
     // popover เปิดทางด้านขวาของปุ่ม (ชิดขอบบนของปุ่ม, ไม่ให้ล้นจอด้านล่าง)
-    if (r) setHelperPos({ top: Math.max(8, Math.min(r.top, window.innerHeight - 280)), left: r.right + 8, width: 280 });
+    if (r) setHelperPos({ top: Math.max(8, Math.min(r.top, window.innerHeight - 280)), left: r.right + 8, width: 340 });
   };
   useEffect(() => {
     if (!helperOpen) { setHelperQuery(''); return; }
