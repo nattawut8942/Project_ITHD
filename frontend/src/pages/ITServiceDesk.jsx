@@ -10,7 +10,7 @@ import {
   User, LayoutDashboard, Settings, MapPin, LoaderCircle, Loader,
   Paperclip, Wrench, Laptop, Briefcase, Calendar, Info,
   ChevronRight, ArrowRight, Grid, List, AlertTriangle, Ticket,
-  Inbox, Sparkles, Zap, Flame, UserPlus, ChevronDown
+  Inbox, Sparkles, Zap, Flame, UserPlus, ChevronDown, Minus
 } from 'lucide-react';
 import EmployeeAvatar from '../components/EmployeeAvatar';
 import { createPortal } from 'react-dom';
@@ -1814,10 +1814,22 @@ export default function ITServiceDesk() {
                             <p className="text-xs text-muted">{item.deviceType}{item.serialNumber ? ` • S/N: ${item.serialNumber} • ${item.fixedAssetCode}` : ''}</p>
                           </div>
                           {item.deviceType !== 'Asset' && (
-                            <input type="number" min="1" value={item.qty}
-                              onChange={(e) => updateStockItemQty(item.lineId, parseInt(e.target.value, 10) || 1)}
-                              aria-label={`จำนวน ${item.productName}`}
-                              className="w-14 bg-paper border border-line rounded-lg p-1 text-xs font-semibold text-center focus:outline-none focus:border-blue-500" />
+                            <div className="flex items-center gap-1 shrink-0">
+                              <button type="button" aria-label={`ลดจำนวน ${item.productName}`} disabled={item.qty <= 1}
+                                onClick={() => updateStockItemQty(item.lineId, item.qty - 1)}
+                                className="w-7 h-7 flex items-center justify-center rounded-lg border border-line bg-paper text-ink-soft hover:bg-surface disabled:opacity-40 disabled:cursor-not-allowed transition-colors">
+                                <Minus className="w-3.5 h-3.5" />
+                              </button>
+                              <input type="number" min="1" value={item.qty}
+                                onChange={(e) => updateStockItemQty(item.lineId, parseInt(e.target.value, 10) || 1)}
+                                aria-label={`จำนวน ${item.productName}`}
+                                className="w-12 bg-paper border border-line rounded-lg p-1 text-xs font-semibold text-center focus:outline-none focus:border-blue-500" />
+                              <button type="button" aria-label={`เพิ่มจำนวน ${item.productName}`}
+                                onClick={() => updateStockItemQty(item.lineId, item.qty + 1)}
+                                className="w-7 h-7 flex items-center justify-center rounded-lg border border-line bg-paper text-ink-soft hover:bg-surface transition-colors">
+                                <Plus className="w-3.5 h-3.5" />
+                              </button>
+                            </div>
                           )}
                           <button type="button" aria-label={`ลบ ${item.productName}${item.serialNumber ? ` S/N ${item.serialNumber}` : ''}`} onClick={() => removeStockItem(item.lineId)} className="text-muted hover:text-rose-600 transition-colors p-1">
                             <X className="w-4 h-4" />
