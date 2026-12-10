@@ -13,11 +13,38 @@ import StatusBadge from '../components/StatusBadge';
 import { API_BASE } from '../config/api';
 import EmployeeAvatar from '../components/EmployeeAvatar';
 
+// อ้างอิงจอ Full HD (1920x1080) เป็น 1 เท่า จอใหญ่กว่าจะขยายตาม จอเล็กจะย่อลง (จำกัดช่วง 0.6–2.2 เท่า)
+const TV_BASE_W = 1920;
+const TV_BASE_H = 1080;
+const getTvView = () => {
+  const scale = Math.min(2.2, Math.max(0.6, Math.min(window.innerWidth / TV_BASE_W, window.innerHeight / TV_BASE_H)));
+  // ความกว้างที่ "เหมือนจอ 1920" ใช้เลือกจำนวนคอลัมน์
+  return { scale, effW: window.innerWidth / scale };
+};
+
 export default function TVMonitor() {
   const navigate = useNavigate();
   // Grid is the default: easier to read at a distance on a large screen.
   // A small toggle button lets whoever sets up the screen switch to list.
   const [layoutMode, setLayoutMode] = useState('grid');
+
+  // Scale the whole page with the screen: root font size drives every rem-based
+  // Tailwind size (text, padding, icons), so one value scales the layout.
+  const [tvView, setTvView] = useState(getTvView);
+  useEffect(() => {
+    const onResize = () => setTvView(getTvView());
+    window.addEventListener('resize', onResize);
+    return () => window.removeEventListener('resize', onResize);
+  }, []);
+  useEffect(() => {
+    const root = document.documentElement;
+    const previous = root.style.fontSize;
+    root.style.fontSize = `${16 * tvView.scale}px`;
+    return () => { root.style.fontSize = previous; };
+  }, [tvView.scale]);
+  const gridCols = tvView.effW >= 1280 ? 4 : tvView.effW >= 768 ? 3 : 2;
+  const statCols = tvView.effW >= 1280 ? 5 : 2;
+  const avatarPx = Math.round(48 * tvView.scale);
 
   // Go back to the previous page; if there is no history (TV opened directly), go home.
   const handleBack = () => {
@@ -381,7 +408,7 @@ export default function TVMonitor() {
 
           {/* Non-scrolling top section: stats + status bar */}
           <div className="px-6 pt-4 bg-paper shrink-0">
-            <div className="grid grid-cols-2 xl:grid-cols-5 gap-3 mb-3">
+            <div className="grid gap-3 mb-3" style={{ gridTemplateColumns: `repeat(${statCols}, minmax(0, 1fr))` }}>
               {/* ✅ ปรับสีให้ตรงกับสถานะใหม่ (In Progress = สีเหลือง, On Hold = สีส้ม, Closed = สีเขียว) */}
               {[
                 { label: 'คิวที่ยังไม่เสร็จ', value: requests.filter(r => !['Closed', 'Rejected', 'Cancelled'].includes(r.status)).length, icon: <LayoutDashboard className="w-5 h-5 text-indigo-600" />, bgIcon: 'bg-indigo-50 border border-indigo-100' },
@@ -395,7 +422,7 @@ export default function TVMonitor() {
                   className="bg-white rounded-lg border border-line px-4 py-2.5 flex items-center justify-between shadow-soft"
                 >
                   <div>
-                    <p className="text-[15px] font-bold text-ink-soft mb-0.5">{s.label}</p>
+                    <p className="text-[0.9375rem] font-bold text-ink-soft mb-0.5">{s.label}</p>
                     <p className="text-2xl font-bold text-ink leading-none">{isLoading ? '—' : s.value}</p>
                   </div>
                   <div className={`w-9 h-9 rounded-lg flex items-center justify-center shrink-0 ${s.bgIcon}`}>
@@ -456,7 +483,7 @@ export default function TVMonitor() {
               {layoutMode === 'grid' ? (
 
                 /* --- GRID VIEW LAYOUT (compact cards, tuned for a 55" TV) --- */
-                <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-4 gap-4">
+                <div className="grid gap-4" style={{ gridTemplateColumns: `repeat(${gridCols}, minmax(0, 1fr))` }}>
                   {filteredRequests.map((req) => {
                     const isNewTicket = req.status === 'Open' || (!req.empCode_assigned && !['Rejected', 'Closed', 'Cancelled'].includes(req.status));
                     return (
@@ -490,7 +517,7 @@ export default function TVMonitor() {
 
                           {/* Category / Sub-problem */}
                           {typeLabel(req) && (
-                            <div className="flex items-center gap-1.5 text-[12px] text-muted mb-2 truncate">
+                            <div className="flex items-center gap-1.5 text-[0.75rem] text-muted mb-2 truncate">
                               <span className="shrink-0">{getRequestTypeIcon(req.problem_type_name || req.request_type)}</span>
                               <span className="truncate">{typeLabel(req)}</span>
                             </div>
@@ -507,7 +534,7 @@ export default function TVMonitor() {
                         <div className="pt-3 border-t border-slate-100">
                           <div className="flex items-center justify-between mb-2.5">
                             <div className="flex items-center gap-2 min-w-0">
-                              <EmployeeAvatar src={req.emp_pic_url || `http://dcidmc.dci.daikin.co.jp/PICTURE/${req.empCode_created}.jpg`} name={req.requester_name} size={48} />
+                              <EmployeeAvatar src={req.emp_pic_url || `http://dcidmc.dci.daikin.co.jp/PICTURE/${req.empCode_created}.jpg`} name={req.requester_name} size={avatarPx} />
                               <p className="text-xs font-bold text-ink-soft truncate">{req.requester_name?.split(' ')[0] || req.empCode_created || '-'}</p>
                             </div>
 
@@ -516,7 +543,7 @@ export default function TVMonitor() {
                             {req.empCode_assigned ? (
                               <div className="flex items-center gap-2 min-w-0">
                                 <p className="text-xs font-bold text-blue-700 truncate">{req.assigned_name?.split(' ')[0] || req.empCode_assigned}</p>
-                                <EmployeeAvatar src={`http://dcidmc.dci.daikin.co.jp/PICTURE/${req.empCode_assigned}.jpg`} name={req.assigned_name} size={48} />
+                                <EmployeeAvatar src={`http://dcidmc.dci.daikin.co.jp/PICTURE/${req.empCode_assigned}.jpg`} name={req.assigned_name} size={avatarPx} />
                               </div>
                             ) : (
                               <div className="w-9 h-9 rounded-lg border-2 border-dashed border-slate-300 flex items-center justify-center bg-paper text-muted shrink-0">
@@ -572,7 +599,7 @@ export default function TVMonitor() {
                         <tr
                           key={req.id}
                           data-ticket-id={req.id}
-                          className={`relative h-[110px] transition-colors group ${isNewTicket
+                          className={`relative h-[6.875rem] transition-colors group ${isNewTicket
                             ? 'bg-amber-50/30 hover:bg-amber-50'
                             : 'hover:bg-paper'
                             }`}
@@ -611,7 +638,7 @@ export default function TVMonitor() {
 
                           {/* Location */}
                           <td className="px-6 py-4">
-                            <span className="flex items-center gap-2 text-[12px] font-bold text-ink-soft min-w-0">
+                            <span className="flex items-center gap-2 text-[0.75rem] font-bold text-ink-soft min-w-0">
                               <MapPin className="w-5 h-5 shrink-0 text-muted" />
                               <span className="truncate">{req.location}</span>
                             </span>
@@ -620,8 +647,8 @@ export default function TVMonitor() {
                           {/* Requester */}
                           <td className="px-6 py-4">
                             <div className="flex items-center gap-3 min-w-0" title={`ผู้แจ้ง: ${req.requester_name}`}>
-                              <EmployeeAvatar src={req.emp_pic_url || `http://dcidmc.dci.daikin.co.jp/PICTURE/${req.empCode_created}.jpg`} name={req.requester_name} size={48} />
-                              <span className="text-[15px] font-bold text-ink truncate min-w-0">{req.requester_name || req.empCode_created || '-'}</span>
+                              <EmployeeAvatar src={req.emp_pic_url || `http://dcidmc.dci.daikin.co.jp/PICTURE/${req.empCode_created}.jpg`} name={req.requester_name} size={avatarPx} />
+                              <span className="text-[0.9375rem] font-bold text-ink truncate min-w-0">{req.requester_name || req.empCode_created || '-'}</span>
                             </div>
                           </td>
 
@@ -630,8 +657,8 @@ export default function TVMonitor() {
                             <div className="flex items-center gap-3 min-w-0" title={req.empCode_assigned ? `ผู้รับผิดชอบ: ${req.assigned_name}` : "ยังไม่มีผู้รับผิดชอบ"}>
                               {req.empCode_assigned ? (
                                 <>
-                                  <EmployeeAvatar src={`http://dcidmc.dci.daikin.co.jp/PICTURE/${req.empCode_assigned}.jpg`} name={req.assigned_name} size={48} />
-                                  <span className="text-[15px] font-bold text-blue-700 truncate min-w-0">{req.assigned_name || req.empCode_assigned}</span>
+                                  <EmployeeAvatar src={`http://dcidmc.dci.daikin.co.jp/PICTURE/${req.empCode_assigned}.jpg`} name={req.assigned_name} size={avatarPx} />
+                                  <span className="text-[0.9375rem] font-bold text-blue-700 truncate min-w-0">{req.assigned_name || req.empCode_assigned}</span>
                                 </>
                               ) : (
                                 <div className="flex items-center gap-2 min-w-0">
