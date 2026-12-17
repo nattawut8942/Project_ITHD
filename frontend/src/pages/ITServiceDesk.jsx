@@ -1080,7 +1080,7 @@ export default function ITServiceDesk() {
           <div className="dash-rise flex-1 overflow-y-auto p-4 sm:p-6 bg-paper text-ink custom-scrollbar">
 
             {/* KPI Cards - Minimalist formal style */}
-            <div className="grid grid-cols-2 xl:grid-cols-4 gap-4 mb-6">
+            <div className="grid grid-cols-2 xl:grid-cols-5 gap-4 mb-6">
               {[
                 {
                   label: 'เคสทั้งหมด', desc: 'ทั้งหมดในระบบ',
@@ -1099,6 +1099,12 @@ export default function ITServiceDesk() {
                   value: requests.filter(r => matchesCurrentView(r) && r.status === 'In Progress').length,
                   Icon: Wrench, chip: 'bg-amber-50 text-amber-600',
                   filterVal: 'In Progress'
+                },
+                {
+                  label: 'พักไว้', desc: 'พักไว้ (รออะไหล่)',
+                  value: requests.filter(r => matchesCurrentView(r) && r.status === 'On Hold').length,
+                  Icon: Clock, chip: 'bg-orange-50 text-orange-600',
+                  filterVal: 'On Hold'
                 },
                 {
                   label: 'ปิดแล้ว', desc: 'ปิดงานแล้ว',
@@ -1183,7 +1189,7 @@ export default function ITServiceDesk() {
                   <select value={filterStatus} onChange={e => setFilterStatus(e.target.value)}
                     className="w-full bg-paper border border-line rounded-lg p-2 text-xs font-medium text-ink-soft focus:outline-none focus:border-blue-500">
                     <option value="">All Statuses</option>
-                    {['Open', 'In Progress', 'Closed', 'Rejected', 'Cancelled'].map(s => <option key={s}>{s}</option>)}
+                    {['Open', 'In Progress', 'On Hold', 'Closed', 'Rejected', 'Cancelled'].map(s => <option key={s}>{s}</option>)}
                   </select>
                 </div>
                 <div>
