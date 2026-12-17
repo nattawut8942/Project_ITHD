@@ -140,6 +140,27 @@ public class MasterDataController : ControllerBase
         catch (Exception e) { return StatusCode(500, ApiResponse.Fail(e.Message)); }
     }
 
+    // GET /api/master/deleted-tickets — เคสที่ถูกลบแบบ soft delete (เฉพาะผู้มี master.delete = admin)
+    [HttpGet("deleted-tickets")]
+    [RequirePermission(AccessRules.PermMasterDelete)]
+    public async Task<IActionResult> GetDeletedTickets()
+    {
+        try
+        {
+            using var conn = await _db.GetOpenConnectionAsync();
+            var data = await conn.QueryAsync(@"
+                SELECT t.id, t.req_id, t.project_name, t.status, t.requester_name, t.empCode_created,
+                       t.cost_center, t.problem_type_name, t.created_at, t.deleted_at, t.deleted_by,
+                       du.name AS deleted_by_name
+                FROM dbo.ithd_tickets t
+                LEFT JOIN dbo.ithd_users du ON du.empCode = t.deleted_by
+                WHERE t.deleted_at IS NOT NULL
+                ORDER BY t.deleted_at DESC");
+            return Ok(ApiResponse<object>.Ok(data));
+        }
+        catch (Exception e) { return StatusCode(500, ApiResponse.Fail(e.Message)); }
+    }
+
     // ── CRUD helpers (admin only, checked via [RequirePermission("master.edit")]) ──────────────
 
     [HttpPost("{table}")]

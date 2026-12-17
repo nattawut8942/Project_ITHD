@@ -22,7 +22,7 @@ export default function CommandPalette() {
     if (isITStaff) list.push({ id: 'admin', label: 'มุมมองผู้ดูแล', hint: 'Admin', icon: Ticket, run: () => navigate('/admin') });
     if (can('master.view')) list.push({ id: 'master', label: 'Master Data', hint: 'จัดการตัวเลือก', icon: Database, run: () => navigate('/master') });
     if (can('users.view')) list.push({ id: 'users', label: 'จัดการผู้ใช้', hint: 'Users', icon: Users, run: () => navigate('/admin/users') });
-    if (can('roles.manage')) list.push({ id: 'permissions', label: 'สิทธิ์ตามบทบาท', hint: 'Permissions', icon: KeyRound, run: () => navigate('/admin/permissions') });
+    if (can('roles.manage')) list.push({ id: 'permissions', label: 'สิทธิ์ตามบทบาท', hint: 'Permissions', icon: KeyRound, run: () => navigate('/master') });
     if (can('logs.view')) list.push({ id: 'logs', label: 'Login Logs', hint: 'ประวัติการเข้าใช้', icon: ScrollText, run: () => navigate('/admin/login-logs') });
     list.push({ id: 'logout', label: 'ออกจากระบบ', hint: 'Logout', icon: LogOut, run: () => { logout(); navigate('/login'); } });
     return list;

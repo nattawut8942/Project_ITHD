@@ -474,10 +474,11 @@ export default function ReportPage() {
     return Object.values(map).sort((a, b) => b.total - a.total).slice(0, 10);
   }, [filteredByDate]);
 
-  const deptData = useMemo(() => {
+  // สรุปจำนวนเคส/เสร็จ/วิกฤต ตามกลุ่มที่ keyOf คืนค่า (cost center, แผนก, ฝ่าย)
+  const rankBy = (keyOf) => {
     const map = {};
     filteredByDate.forEach(r => {
-      const key = r.cost_center || 'N/A';
+      const key = keyOf(r);
       if (!map[key]) map[key] = { cc: key, total: 0, completed: 0, rejected: 0, critical: 0 };
       if (r.status === 'Rejected') map[key].rejected++;
       map[key].total++;
@@ -485,7 +486,10 @@ export default function ReportPage() {
       if (r.priority === 'Critical') map[key].critical++;
     });
     return Object.values(map).sort((a, b) => b.total - a.total).slice(0, 10);
-  }, [filteredByDate]);
+  };
+  const deptData = useMemo(() => rankBy(r => r.cost_center || 'N/A'), [filteredByDate]);
+  const deptNameData = useMemo(() => rankBy(r => r.requester_dept_long || 'ไม่ระบุแผนก'), [filteredByDate]);
+  const sectData = useMemo(() => rankBy(r => r.requester_sect || 'ไม่ระบุฝ่าย'), [filteredByDate]);
 
   const locationData = useMemo(() => {
     const mainMap = {};
@@ -1915,12 +1919,17 @@ export default function ReportPage() {
                 {tab === 'dept' && (
                   <div className="space-y-8 animate-in fade-in slide-in-from-bottom-4 duration-500">
                     <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
-                      <div className="bg-white rounded-lg border border-line shadow-soft p-6">
+                      {[
+                        { title: 'Cost Center ที่แจ้งปัญหามากที่สุด', rows: deptData, label: d => `CC: ${d.cc}`, mono: true },
+                        { title: 'แผนกที่แจ้งปัญหามากที่สุด', rows: deptNameData, label: d => d.cc, mono: false },
+                        { title: 'ฝ่ายที่แจ้งปัญหามากที่สุด', rows: sectData, label: d => d.cc, mono: false },
+                      ].map(card => (
+                      <div key={card.title} className="bg-white rounded-lg border border-line shadow-soft p-6">
                         <h3 className="text-base font-bold text-ink mb-6 flex items-center gap-2">
-                          <Activity className="w-5 h-5 text-muted" /> แผนกที่แจ้งปัญหามากที่สุด
+                          <Activity className="w-5 h-5 text-muted" /> {card.title}
                         </h3>
                         <div className="space-y-4">
-                          {deptData.map((d, i) => {
+                          {card.rows.map((d, i) => {
                             const pct = kpi.total ? Math.round((d.total / kpi.total) * 100) : 0;
                             const rate = closeRate(d.completed, d.total, d.rejected);
                             return (
@@ -1928,7 +1937,7 @@ export default function ReportPage() {
                                 <div className="flex justify-between items-center mb-3">
                                   <div className="flex items-center gap-3">
                                     <div className="w-6 h-6 rounded-lg bg-slate-200 text-ink-soft flex items-center justify-center text-xs font-bold">{i + 1}</div>
-                                    <span className="font-mono text-ink-soft text-sm font-semibold">CC: {d.cc}</span>
+                                    <span className={card.mono ? 'font-mono text-ink-soft text-sm font-semibold' : 'text-ink-soft text-sm font-semibold'}>{card.label(d)}</span>
                                   </div>
                                   <div className="flex items-center gap-4 text-xs font-bold">
                                     {d.critical > 0 && <span className="text-rose-600 font-medium">วิกฤต: {d.critical}</span>}
@@ -1944,6 +1953,7 @@ export default function ReportPage() {
                           })}
                         </div>
                       </div>
+                      ))}
 
                       <div className="bg-white rounded-lg border border-line shadow-soft p-6">
                         <h3 className="text-base font-bold text-ink mb-6">สถานที่ที่แจ้งปัญหา</h3>

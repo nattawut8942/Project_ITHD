@@ -105,6 +105,8 @@ public class AuthController : ControllerBase
             var position = apiData.Position ?? "";
             var sect = !string.IsNullOrEmpty(sectLong) ? sectLong : sectShort;
             var costCenter = (apiData.Cost_Center ?? "").Trim();
+            var deptLong = (apiData.DEPT_Long ?? "").Trim();
+            var dvcd = (apiData.DVCD ?? "").Trim();
 
             if (string.IsNullOrEmpty(empCode) && string.IsNullOrEmpty(shortName))
             {
@@ -126,7 +128,7 @@ public class AuthController : ControllerBase
             // ✅ SYNC USER TO DATABASE
             try
             {
-                await _userService.SyncUserFromDaikinAdAsync(empCode, resolvedName, resolvedEmail, costCenter, sect);
+                await _userService.SyncUserFromDaikinAdAsync(empCode, resolvedName, resolvedEmail, costCenter, sect, deptLong, dvcd);
             }
             catch (Exception syncErr)
             {

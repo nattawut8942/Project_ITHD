@@ -6,6 +6,7 @@ import Sidebar from '../components/Sidebar';
 import MobileNavbar from '../components/MobileNavbar';
 import ConfirmModal from '../components/ConfirmModal';
 import ToastNotification from '../components/ToastNotification';
+import PermissionMatrix from '../components/PermissionMatrix';
 import { Plus, Pencil, Trash2, X, Check, ChevronDown, ChevronRight, GripVertical, Database, ArrowDown, ArrowUp, Power, PowerOff } from 'lucide-react';
 import { API_BASE } from '../config/api';
 
@@ -16,6 +17,85 @@ const SECTIONS = [
   { key: 'sub_locations', label: 'Sub-Locations', hasParent: true, parentKey: 'locations', parentLabel: 'Locations' },
   { key: 'device_types', label: 'Device Types', hasParent: false, parentKey: null, parentLabel: null },
 ];
+
+// หมวดพิเศษ: ตารางสิทธิ์ตามบทบาท (แสดงเฉพาะผู้ที่มี roles.manage)
+const PERMISSIONS_SECTION = { key: 'permissions', label: 'สิทธิ์ตามบทบาท', hasParent: false, parentKey: null, parentLabel: null, isPermissions: true };
+
+// หมวดพิเศษ: เคสที่ถูกลบ (soft delete) แสดงเฉพาะผู้มี master.delete (admin)
+const DELETED_SECTION = { key: 'deleted_tickets', label: 'เคสที่ถูกลบ', hasParent: false, parentKey: null, parentLabel: null, isDeletedTickets: true };
+
+// วันที่แบบไทย; ถ้าแปลงไม่ได้คืนค่าเดิม
+const fmtDateTime = (v) => {
+  if (!v) return '-';
+  const d = new Date(v);
+  return Number.isNaN(d.getTime()) ? String(v) : d.toLocaleString('th-TH');
+};
+
+function DeletedTicketsPanel() {
+  const [rows, setRows] = useState(null);
+  const [error, setError] = useState('');
+
+  useEffect(() => {
+    let active = true;
+    apiCall('GET', '/master/deleted-tickets').then(res => {
+      if (!active) return;
+      if (res.success) setRows(res.data || []);
+      else setError(res.message || 'โหลดไม่สำเร็จ');
+    });
+    return () => { active = false; };
+  }, []);
+
+  return (
+    <div className="w-full">
+      <div className="flex justify-between items-end mb-5 pb-3 border-b border-line">
+        <div>
+          <h2 className="text-lg font-bold text-ink">เคสที่ถูกลบ</h2>
+          <p className="text-xs text-muted mt-0.5">เคสที่ถูกลบแบบ soft delete (ข้อมูลยังอยู่ในระบบ ไม่ได้ลบถาวร)</p>
+        </div>
+        <span className="text-xs font-bold text-ink-soft">{rows ? `${rows.length} รายการ` : ''}</span>
+      </div>
+
+      {error && <p className="text-sm text-rose-600 font-semibold">{error}</p>}
+      {!error && rows === null && <p className="text-sm text-muted">กำลังโหลด...</p>}
+      {!error && rows && rows.length === 0 && <p className="text-sm text-muted">ไม่มีเคสที่ถูกลบ</p>}
+
+      {!error && rows && rows.length > 0 && (
+        <div className="overflow-x-auto bg-white border border-line rounded-lg shadow-soft">
+          <table className="w-full text-left text-xs">
+            <thead className="bg-paper text-ink-soft font-bold border-b border-line">
+              <tr>
+                <th className="px-4 py-3">เลขเคส</th>
+                <th className="px-4 py-3">หัวข้อ</th>
+                <th className="px-4 py-3">ประเภท</th>
+                <th className="px-4 py-3">สถานะก่อนลบ</th>
+                <th className="px-4 py-3">ผู้แจ้ง</th>
+                <th className="px-4 py-3">Cost Center</th>
+                <th className="px-4 py-3">วันที่เปิด</th>
+                <th className="px-4 py-3">ลบเมื่อ</th>
+                <th className="px-4 py-3">ลบโดย</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100">
+              {rows.map(r => (
+                <tr key={r.id} className="hover:bg-paper">
+                  <td className="px-4 py-3 font-mono font-bold text-ink">{r.req_id}</td>
+                  <td className="px-4 py-3 text-ink">{r.project_name}</td>
+                  <td className="px-4 py-3 text-ink-soft">{r.problem_type_name || '-'}</td>
+                  <td className="px-4 py-3 text-ink-soft">{r.status}</td>
+                  <td className="px-4 py-3 text-ink-soft">{r.requester_name || r.empCode_created || '-'}</td>
+                  <td className="px-4 py-3 text-ink-soft">{r.cost_center || '-'}</td>
+                  <td className="px-4 py-3 text-ink-soft">{fmtDateTime(r.created_at)}</td>
+                  <td className="px-4 py-3 text-ink-soft">{fmtDateTime(r.deleted_at)}</td>
+                  <td className="px-4 py-3 text-ink-soft">{r.deleted_by_name || r.deleted_by || '-'}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </div>
+  );
+}
 
 const token = () => localStorage.getItem('authToken');
 
@@ -36,7 +116,9 @@ async function apiCall(method, path, body) {
 }
 
 export default function MasterDataPage() {
-  const { user, logout } = useAuth();
+  const { user, logout, can } = useAuth();
+  const canPerms = can('roles.manage');
+  const canDeletedTickets = can('master.delete');
   const navigate = useNavigate();
   const isITStaff = ['admin', 'it_staff'].includes(user?.role);
   const hasPerm = (code) => Array.isArray(user?.permissions) && user.permissions.includes(code);
@@ -85,7 +167,9 @@ export default function MasterDataPage() {
     notifyTimerRef.current = setTimeout(() => setNotification(null), 3000);
   };
 
-  const section = SECTIONS.find(s => s.key === activeSection);
+  const section = SECTIONS.find(s => s.key === activeSection)
+    || (activeSection === DELETED_SECTION.key && canDeletedTickets ? DELETED_SECTION : null)
+    || PERMISSIONS_SECTION;
   const items = data[activeSection] || [];
   const parentItems = section.hasParent ? (data[section.parentKey] || []) : [];
 
@@ -218,7 +302,7 @@ export default function MasterDataPage() {
             {/* Left Nav Menu */}
             <div className="w-full md:w-64 bg-paper border-b md:border-b-0 md:border-r border-line p-2 md:p-4 flex flex-row md:flex-col gap-1 shrink-0 overflow-x-auto md:overflow-y-auto custom-scrollbar">
               <p className="hidden md:block text-xs font-bold text-muted mb-2 px-2">Data Categories</p>
-              {SECTIONS.map(s => {
+              {[...SECTIONS, ...(canDeletedTickets ? [DELETED_SECTION] : []), ...(canPerms ? [PERMISSIONS_SECTION] : [])].map(s => {
                 const isActive = activeSection === s.key;
                 return (
                   <button
@@ -228,10 +312,12 @@ export default function MasterDataPage() {
                       }`}
                   >
                     <span>{s.label}</span>
+                    {!s.isPermissions && !s.isDeletedTickets && (
                     <span className={`text-xs px-2 py-0.5 rounded-lg font-bold ${isActive ? 'bg-blue-700 text-white' : 'bg-paper text-muted'
                       }`}>
                       {(data[s.key] || []).length}
                     </span>
+                    )}
                   </button>
                 );
               })}
@@ -239,6 +325,7 @@ export default function MasterDataPage() {
 
             {/* Main Content */}
             <div className="dash-rise flex-1 overflow-y-auto p-6 bg-paper/50 relative">
+              {section.isPermissions ? <PermissionMatrix /> : section.isDeletedTickets ? <DeletedTicketsPanel /> : (
               <div className="w-full">
 
                 <div className="flex justify-between items-end mb-5 pb-3 border-b border-line">
@@ -435,6 +522,7 @@ export default function MasterDataPage() {
                 </div>
 
               </div>
+              )}
             </div>
           </div>
         </div>

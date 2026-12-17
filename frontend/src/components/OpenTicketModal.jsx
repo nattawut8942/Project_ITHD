@@ -322,7 +322,7 @@ export default function OpenTicketModal({ user, onClose, onSubmit, isSubmittingT
                                 <Field id="requirements" label="รายละเอียดเพิ่มเติม" optional>
                                     <textarea id="requirements" rows="3" name="requirements" value={formData.requirements} onChange={handleChange}
                                         className={`${inputCls} resize-none`}
-                                        placeholder="เช่น ข้อความที่ขึ้นบนจอ, โปรแกรมที่ใช้, เวลาที่เกิดปัญหา" />
+                                        placeholder="เช่น ข้อความ Error, เวลาที่เกิดปัญหา , ชื่อเครื่องคอมพิวเตอร์ (สติ๊กเกอร์สีเหลือง) , IP Address " />
                                 </Field>
                             </Section>
 

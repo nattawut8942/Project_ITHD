@@ -98,7 +98,7 @@ public class TicketController : ControllerBase
     {
         var count = await conn.ExecuteScalarAsync<int>(@"
             SELECT COUNT(1) FROM dbo.ithd_tickets t
-            WHERE t.id = @ticketId AND (
+            WHERE t.id = @ticketId AND t.deleted_at IS NULL AND (
                 t.empCode_created = @empCode
                 OR t.empCode_assigned = @empCode
                 OR EXISTS (SELECT 1 FROM dbo.ithd_ticket_assignees a WHERE a.ticket_id = t.id AND a.empCode = @empCode)
@@ -127,6 +127,8 @@ public class TicketController : ControllerBase
                 SELECT
                     t.*,
                     u.name AS assigned_name,
+                    rq.dept_long AS requester_dept_long,
+                    rq.sect AS requester_sect,
                     (
                       SELECT STRING_AGG(a.empCode + '|' + ISNULL(a.name,''), ',')
                       FROM dbo.ithd_ticket_assignees a
@@ -134,7 +136,8 @@ public class TicketController : ControllerBase
                     ) AS helpers_raw
                 FROM dbo.ithd_tickets t
                 LEFT JOIN dbo.ithd_users u ON t.empCode_assigned = u.empCode
-                WHERE (
+                LEFT JOIN dbo.ithd_users rq ON t.empCode_created = rq.empCode
+                WHERE t.deleted_at IS NULL AND (
                     t.status NOT IN ('Closed', 'Rejected', 'Cancelled')
                     OR (t.created_at >= @effectiveStart AND t.created_at <= @effectiveEnd)
                 )";
@@ -305,14 +308,14 @@ public class TicketController : ControllerBase
             var isItStaff = User.IsItStaff();
 
             var open = isItStaff
-                ? await conn.ExecuteScalarAsync<int>("SELECT COUNT(*) FROM dbo.ithd_tickets WHERE status = 'Open'")
+                ? await conn.ExecuteScalarAsync<int>("SELECT COUNT(*) FROM dbo.ithd_tickets WHERE status = 'Open' AND deleted_at IS NULL")
                 : 0;
             var mine = await conn.ExecuteScalarAsync<int>(
-                "SELECT COUNT(*) FROM dbo.ithd_tickets WHERE empCode_created = @empCode AND status IN ('Open', 'In Progress', 'On Hold')",
+                "SELECT COUNT(*) FROM dbo.ithd_tickets WHERE empCode_created = @empCode AND deleted_at IS NULL AND status IN ('Open', 'In Progress', 'On Hold')",
                 new { empCode });
             var inCharge = isItStaff
                 ? await conn.ExecuteScalarAsync<int>(
-                    "SELECT COUNT(*) FROM dbo.ithd_tickets WHERE empCode_assigned = @empCode AND status IN ('In Progress', 'On Hold')",
+                    "SELECT COUNT(*) FROM dbo.ithd_tickets WHERE empCode_assigned = @empCode AND deleted_at IS NULL AND status IN ('In Progress', 'On Hold')",
                     new { empCode })
                 : 0;
 
@@ -339,7 +342,7 @@ public class TicketController : ControllerBase
                     SUM(CASE WHEN status = 'Open' THEN 1 ELSE 0 END) as pending,
                     SUM(CASE WHEN status = 'In Progress' THEN 1 ELSE 0 END) as in_progress,
                     SUM(CASE WHEN status = 'Closed' THEN 1 ELSE 0 END) as completed
-                FROM dbo.ithd_tickets");
+                FROM dbo.ithd_tickets WHERE deleted_at IS NULL");
             return Ok(ApiResponse<object>.Ok(stats));
         }
         catch (Exception ex)
@@ -372,7 +375,7 @@ public class TicketController : ControllerBase
                 FROM dbo.ithd_tickets t
                 LEFT JOIN dbo.ithd_users ru ON t.empCode_created = ru.empCode
                 LEFT JOIN dbo.ithd_users u ON t.empCode_assigned = u.empCode
-                WHERE t.id = @ticketId", new { ticketId });
+                WHERE t.id = @ticketId AND t.deleted_at IS NULL", new { ticketId });
 
             if (ticket == null)
                 return NotFound(ApiResponse.Fail("Ticket not found"));
@@ -587,7 +590,7 @@ public class TicketController : ControllerBase
                 VALUES (@ticketId, 'Created', @empCode, @userName, N'เปิดเคสโดยผู้แจ้ง', @createdAt)",
                 new { ticketId, empCode, userName, createdAt = historyNow });
 
-            var ticket = await conn.QueryFirstAsync("SELECT * FROM dbo.ithd_tickets WHERE id = @ticketId", new { ticketId });
+            var ticket = await conn.QueryFirstAsync("SELECT * FROM dbo.ithd_tickets WHERE id = @ticketId AND deleted_at IS NULL", new { ticketId });
 
             var emailTemplate = _templates.TicketCreated(ticket, userName);
             FireAndForgetEmail(ticketId, userEmail, emailTemplate.Subject, emailTemplate.Html, "Ticket Created");
@@ -626,7 +629,7 @@ public class TicketController : ControllerBase
         {
             using var conn = await _db.GetOpenConnectionAsync();
 
-            var ticket = await conn.QueryFirstOrDefaultAsync("SELECT * FROM dbo.ithd_tickets WHERE id = @ticketId", new { ticketId });
+            var ticket = await conn.QueryFirstOrDefaultAsync("SELECT * FROM dbo.ithd_tickets WHERE id = @ticketId AND deleted_at IS NULL", new { ticketId });
             if (ticket == null)
                 return NotFound(ApiResponse.Fail("Ticket not found"));
 
@@ -877,7 +880,7 @@ public class TicketController : ControllerBase
                 }
             }
 
-            await conn.ExecuteAsync($"UPDATE dbo.ithd_tickets SET {string.Join(", ", updateFields)} WHERE id = @ticketId", parameters);
+            await conn.ExecuteAsync($"UPDATE dbo.ithd_tickets SET {string.Join(", ", updateFields)} WHERE id = @ticketId AND deleted_at IS NULL", parameters);
 
             // ── LOG History ───────────────────────────────────────
             if (body.Status != null && body.Status != ticketStatus)
@@ -931,7 +934,7 @@ public class TicketController : ControllerBase
             }
 
             // ── GET updated ticket for emails ─────────────────────
-            var updatedTicket = await conn.QueryFirstAsync("SELECT * FROM dbo.ithd_tickets WHERE id = @ticketId", new { ticketId });
+            var updatedTicket = await conn.QueryFirstAsync("SELECT * FROM dbo.ithd_tickets WHERE id = @ticketId AND deleted_at IS NULL", new { ticketId });
 
             // EMAIL #1: Status update to requester
             if (body.Status != null || !string.IsNullOrEmpty(body.Notes))
@@ -1002,7 +1005,7 @@ public class TicketController : ControllerBase
         {
             using var conn = await _db.GetOpenConnectionAsync();
 
-            var ticket = await conn.QueryFirstOrDefaultAsync("SELECT * FROM dbo.ithd_tickets WHERE id = @ticketId", new { ticketId });
+            var ticket = await conn.QueryFirstOrDefaultAsync("SELECT * FROM dbo.ithd_tickets WHERE id = @ticketId AND deleted_at IS NULL", new { ticketId });
             if (ticket == null)
                 return NotFound(ApiResponse.Fail("Ticket not found"));
 
@@ -1018,16 +1021,12 @@ public class TicketController : ControllerBase
             if (!User.IsItStaff() && !isOwner)
                 return StatusCode(403, ApiResponse.Fail("Only the ticket owner or IT Staff can delete tickets"));
 
-            await conn.ExecuteAsync("DELETE FROM dbo.ithd_ticket_assignees WHERE ticket_id = @ticketId", new { ticketId });
-            await conn.ExecuteAsync("DELETE FROM dbo.ithd_ticket_stock_items WHERE ticket_id = @ticketId", new { ticketId });
-            await conn.ExecuteAsync("DELETE FROM dbo.ithd_email_logs WHERE ticket_id = @ticketId", new { ticketId });
-            await conn.ExecuteAsync("DELETE FROM dbo.ithd_comments WHERE ticket_id = @ticketId", new { ticketId });
-            await conn.ExecuteAsync("DELETE FROM dbo.ithd_ticket_history WHERE ticket_id = @ticketId", new { ticketId });
-            await conn.ExecuteAsync("DELETE FROM dbo.ithd_tickets WHERE id = @ticketId", new { ticketId });
+            // Soft delete: keep the row and its related data (assignees, stock items, comments,
+            // history, emails) so it can be restored later. Every ticket read filters deleted_at IS NULL.
+            await conn.ExecuteAsync(
+                "UPDATE dbo.ithd_tickets SET deleted_at = @deletedAt, deleted_by = @empCode WHERE id = @ticketId AND deleted_at IS NULL",
+                new { ticketId, deletedAt = GetBangkokNow(), empCode });
 
-            // NOTE: FireAndForgetEmail's log step will find no matching ticket row here (it was
-            // just deleted above) and silently skip logging - same as the original Node behaviour,
-            // which checked "ticket exists" before writing to ithd_email_logs too.
             FireAndForgetEmail(ticketId, requesterEmail, $"[{reqId}] Ticket Cancelled",
                 $@"<div style=""font-family: Arial, sans-serif; max-width: 600px;"">
                     <p>Hi {requesterName},</p>
@@ -1069,7 +1068,7 @@ public class TicketController : ControllerBase
         try
         {
             using var conn = await _db.GetOpenConnectionAsync();
-            var ticket = await conn.QueryFirstOrDefaultAsync("SELECT * FROM dbo.ithd_tickets WHERE id = @ticketId", new { ticketId });
+            var ticket = await conn.QueryFirstOrDefaultAsync("SELECT * FROM dbo.ithd_tickets WHERE id = @ticketId AND deleted_at IS NULL", new { ticketId });
             if (ticket == null)
                 return NotFound(ApiResponse.Fail("Ticket not found"));
 
@@ -1130,7 +1129,7 @@ public class TicketController : ControllerBase
                     device_type = @deviceType, device_count = @deviceCount,
                     phone_internal = @phoneInternal, phone_personal = @phonePersonal,
                     target_date = @targetDate, priority = @priority, updated_at = @now
-                WHERE id = @ticketId AND empCode_created = @empCode AND status = 'Open'",
+                WHERE id = @ticketId AND deleted_at IS NULL AND empCode_created = @empCode AND status = 'Open'",
                 new
                 {
                     ticketId, empCode, requestType,
@@ -1179,7 +1178,7 @@ public class TicketController : ControllerBase
         {
             using var conn = await _db.GetOpenConnectionAsync();
             var ticket = await conn.QueryFirstOrDefaultAsync(
-                "SELECT id, status, problem_type_name, problem_subtype_name FROM dbo.ithd_tickets WHERE id = @ticketId",
+                "SELECT id, status, problem_type_name, problem_subtype_name FROM dbo.ithd_tickets WHERE id = @ticketId AND deleted_at IS NULL",
                 new { ticketId });
             if (ticket == null)
                 return NotFound(ApiResponse.Fail("Ticket not found"));
@@ -1206,7 +1205,7 @@ public class TicketController : ControllerBase
                 UPDATE dbo.ithd_tickets
                 SET problem_type_id = @problemTypeId, problem_subtype_id = @problemSubtypeId,
                     problem_type_name = @typeName, problem_subtype_name = @subtypeName, updated_at = @now
-                WHERE id = @ticketId AND status <> 'Cancelled'",
+                WHERE id = @ticketId AND deleted_at IS NULL AND status <> 'Cancelled'",
                 new { ticketId, problemTypeId = body.ProblemTypeId, problemSubtypeId = body.ProblemSubtypeId, typeName, subtypeName, now }, tx);
             if (updated != 1)
             {
@@ -1243,7 +1242,7 @@ public class TicketController : ControllerBase
             var empCode = User.GetEmpCode();
             var isItStaff = User.IsItStaff();
 
-            var checkSql = "SELECT id FROM dbo.ithd_tickets WHERE id = @ticketId" + (isItStaff ? "" : " AND empCode_created = @empCode");
+            var checkSql = "SELECT id FROM dbo.ithd_tickets WHERE id = @ticketId AND deleted_at IS NULL" +(isItStaff ? "" : " AND empCode_created = @empCode");
             var found = await conn.QueryFirstOrDefaultAsync<int?>(checkSql, new { ticketId, empCode });
             if (found == null)
                 return NotFound(ApiResponse.Fail("Ticket not found or access denied"));

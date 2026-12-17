@@ -94,7 +94,7 @@ public class UserService
 
     /// <summary>syncUserFromDaikinAD - insert if new, else update by empCode/email match.</summary>
     public async Task<(bool Success, string? Action, string? Error)> SyncUserFromDaikinAdAsync(
-        string empCode, string userName, string email, string costCenter, string sect)
+        string empCode, string userName, string email, string costCenter, string sect, string deptLong = "", string dvcd = "")
     {
         try
         {
@@ -107,9 +107,9 @@ public class UserService
             if (existingEmpCode == null)
             {
                 await conn.ExecuteAsync(
-                    @"INSERT INTO dbo.ithd_users (empCode, email, name, cost_center, sect)
-                      VALUES (@empCode, @email, @userName, @costCenter, @sect)",
-                    new { empCode, email, userName, costCenter, sect });
+                    @"INSERT INTO dbo.ithd_users (empCode, email, name, cost_center, sect, dept_long, dvcd)
+                      VALUES (@empCode, @email, @userName, @costCenter, @sect, @deptLong, @dvcd)",
+                    new { empCode, email, userName, costCenter, sect, deptLong, dvcd });
 
                 _cache.Remove($"user-email:{empCode}");
                 Console.WriteLine($"✅ User synced to dbo.ithd_users: {empCode}");
@@ -120,9 +120,11 @@ public class UserService
                 await conn.ExecuteAsync(
                     @"UPDATE dbo.ithd_users
                       SET empCode = @empCode, email = @email, name = @userName,
-                          cost_center = @costCenter, sect = @sect
+                          cost_center = @costCenter, sect = @sect,
+                          dept_long = CASE WHEN @deptLong = '' THEN dept_long ELSE @deptLong END,
+                          dvcd = CASE WHEN @dvcd = '' THEN dvcd ELSE @dvcd END
                       WHERE empCode = @existingEmpCode",
-                    new { empCode, email, userName, costCenter, sect, existingEmpCode });
+                    new { empCode, email, userName, costCenter, sect, deptLong, dvcd, existingEmpCode });
 
                 _cache.Remove($"user-email:{empCode}");
                 _cache.Remove($"user-email:{existingEmpCode}");

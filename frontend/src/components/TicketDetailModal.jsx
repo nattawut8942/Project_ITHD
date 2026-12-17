@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import {
   X, Laptop, Clock, MapPin, CheckCircle, CheckCircle2, Paperclip, User, AlertTriangle, Circle, MinusCircle,
   MessageSquare, Inbox, XCircle, Shuffle, UserPlus, RefreshCw, PauseCircle, Wrench, Ban, Phone, Smartphone,
-  ShieldCheck, Users, ListChecks, MessagesSquare, History, FileText, Package, Pencil, ChevronDown
+  ShieldCheck, Users, ListChecks, MessagesSquare, History, FileText, Package, Pencil, ChevronDown, Trash2
 } from 'lucide-react';
 import { API_BASE } from '../config/api';
 import StatusBadge from './StatusBadge';
@@ -80,6 +80,8 @@ export default function TicketDetailModal({
   const canCancelOwn = !isITStaff && ticket?.empCode_created === user?.empcode && ticket?.status === 'Open';
   const canEditOwn = !readOnly && ticket?.empCode_created === user?.empcode && ticket?.status === 'Open';
   const canAdminCorrect = !readOnly && ticket?.status !== 'Cancelled' && Array.isArray(user?.permissions) && user.permissions.includes('tickets.correct');
+  // Same rule as the API: the ticket owner or IT staff can delete (permanent)
+  const canDeleteTicket = !readOnly && (isITStaff || ticket?.empCode_created === user?.empcode);
   const hasAnyAction = canComment
     || (isITStaff && ticket?.status === 'Open')
     || inProgressMine
@@ -87,7 +89,8 @@ export default function TicketDetailModal({
     || canReject
     || canCancelOwn
     || canEditOwn
-    || canAdminCorrect;
+    || canAdminCorrect
+    || canDeleteTicket;
 
   const openEdit = () => setEditOpen(true);
   const saveEdit = async (payload) => {
@@ -532,7 +535,7 @@ export default function TicketDetailModal({
                   {/* การกระทำรอง/เสี่ยง รวมไว้ในเมนู "เพิ่มเติม" เพื่อลดความแน่นของแถบปุ่ม */}
                   {(
                     (isITStaff && ticket?.status === 'Open') || (inProgressMine) ||
-                    canReject || canEditOwn || canAdminCorrect || canCancelOwn
+                    canReject || canEditOwn || canAdminCorrect || canCancelOwn || canDeleteTicket
                   ) && (
                     <details className="group relative">
                       <summary className="flex cursor-pointer list-none items-center gap-1.5 rounded-lg border border-line bg-surface px-3.5 py-2 text-xs font-semibold text-ink-soft shadow-soft transition-colors hover:bg-paper [&::-webkit-details-marker]:hidden">
@@ -557,6 +560,16 @@ export default function TicketDetailModal({
                         {canEditOwn && (
                           <SecondaryButton onClick={openEdit} icon={<Pencil className="w-4 h-4" />}>
                             แก้ไขข้อมูล
+                          </SecondaryButton>
+                        )}
+                        {canDeleteTicket && (
+                          <SecondaryButton tone="rose" onClick={() => openConfirm({
+                            title: 'ยืนยันลบเคส',
+                            message: `ยืนยันการลบ ${ticket.req_id}? เคสจะถูกซ่อนจากรายการ`,
+                            confirmLabel: 'ลบเคส',
+                            onConfirm: actions.handleDeleteTicket
+                          })} icon={<Trash2 className="w-4 h-4" />}>
+                            ลบเคส
                           </SecondaryButton>
                         )}
                         {canAdminCorrect && (

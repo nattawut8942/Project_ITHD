@@ -27,6 +27,8 @@ public class DaikinAuthResponse
     public string? SECT_Long { get; set; }
     public string? Position { get; set; }
     public string? Cost_Center { get; set; }
+    public string? DEPT_Long { get; set; }
+    public string? DVCD { get; set; }
 }
 
 /// <summary>
